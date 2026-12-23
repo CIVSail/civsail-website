@@ -22,9 +22,10 @@ export async function extractTextFromPdf(buffer: Buffer): Promise<string> {
       import.meta.url
     ).toString();
   }
+  // pdf.js v4+ removed the `disableWorker` option. On the server (no window)
+  // it falls back to running the worker code in-process on its own.
   const loadingTask = pdfjs.getDocument({
     data: new Uint8Array(buffer),
-    disableWorker: !isBrowser,
   });
   const pdf = await loadingTask.promise;
 

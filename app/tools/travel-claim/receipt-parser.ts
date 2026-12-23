@@ -191,7 +191,8 @@ export function parseReceiptText(
 
   const merchant = guessMerchant(lines);
   const date = parseDate(cleanedText);
-  const dateRange = parseDateRange(cleanedText);
+  // The result type uses `undefined` (not `null`) for "no date range found".
+  const dateRange = parseDateRange(cleanedText) ?? undefined;
   const category = categorizeReceipt(cleanedText);
   const total = extractTotal(cleanedText);
 
