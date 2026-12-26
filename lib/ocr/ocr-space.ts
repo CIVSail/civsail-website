@@ -4,7 +4,9 @@
  * Extracts text from travel receipt images
  */
 
-import { ocrSpace, type OcrSpaceResponse } from 'ocr-space-api-wrapper';
+import type { OcrSpaceResponse } from 'ocr-space-api-wrapper';
+
+const OCR_SPACE_URL = 'https://api.ocr.space/parse/image';
 
 export interface OCRSpaceResult {
   success: boolean;
@@ -14,6 +16,42 @@ export interface OCRSpaceResult {
   error?: string;
   processedAt: string;
   rawResponse?: OcrSpaceResponse;
+}
+
+/**
+ * Send one document to OCR.Space.
+ *
+ * We call the API directly because the ocr-space-api-wrapper package logs the
+ * full error when a request fails, including our API key and the response,
+ * which can contain text from a mariner's orders or receipts.
+ *
+ * @throws Error whose name is a short code that is safe to log
+ */
+async function requestOcr(
+  dataUrl: string,
+  apiKey: string,
+  filetype?: string
+): Promise<OcrSpaceResponse> {
+  const form = new FormData();
+  form.append('base64Image', dataUrl);
+  form.append('language', 'eng');
+  form.append('isOverlayRequired', 'true');
+  form.append('OCREngine', '2');
+  if (filetype) form.append('filetype', filetype);
+
+  const response = await fetch(OCR_SPACE_URL, {
+    method: 'POST',
+    headers: { apikey: apiKey },
+    body: form,
+  });
+
+  if (!response.ok) {
+    const error = new Error('OCR.Space request failed');
+    error.name = `HTTP_${response.status}`;
+    throw error;
+  }
+
+  return response.json();
 }
 
 /**
@@ -30,7 +68,9 @@ export async function extractTextFromReceipt(
   try {
     const apiKey = process.env.OCR_SPACE_KEY;
     if (!apiKey) {
-      throw new Error('OCR_SPACE_KEY not configured');
+      const error = new Error('OCR_SPACE_KEY not configured');
+      error.name = 'MISSING_OCR_SPACE_KEY';
+      throw error;
     }
 
     const isImage = mimeType.startsWith('image/');
@@ -42,13 +82,7 @@ export async function extractTextFromReceipt(
     const dataUrl = toDataUrl(fileBuffer, mimeType);
     const filetype = toOcrSpaceFileType(mimeType);
 
-    const response = await ocrSpace(dataUrl, {
-      apiKey,
-      language: 'eng',
-      isOverlayRequired: true,
-      OCREngine: '2',
-      filetype,
-    });
+    const response = await requestOcr(dataUrl, apiKey, filetype);
 
     const isError =
       response.IsErroredOnProcessing ||
@@ -96,14 +130,16 @@ export async function extractTextFromReceipt(
       processedAt: new Date().toISOString(),
     };
   } catch (error) {
-    console.error('OCR.Space OCR error:', error);
+    // Log only the code: raw errors can quote text from the document.
+    const code = error instanceof Error ? error.name : 'Unknown';
+    console.error('[OCR.Space] Read failed:', code);
 
     return {
       success: false,
       text: '',
       confidence: 0,
       method: 'ocr_space',
-      error: error instanceof Error ? error.message : 'Unknown OCR error',
+      error: code,
       processedAt: new Date().toISOString(),
     };
   }
@@ -181,17 +217,14 @@ export async function testConnection(): Promise<boolean> {
     const tinyPngDataUrl =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR4nGNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=';
 
-    const response = await ocrSpace(tinyPngDataUrl, {
-      apiKey,
-      language: 'eng',
-      isOverlayRequired: false,
-      OCREngine: '2',
-      filetype: 'PNG',
-    });
+    const response = await requestOcr(tinyPngDataUrl, apiKey, 'PNG');
 
     return !response.IsErroredOnProcessing;
   } catch (error) {
-    console.error('OCR.Space connection test failed:', error);
+    console.error(
+      '[OCR.Space] Connection test failed:',
+      error instanceof Error ? error.name : 'Unknown'
+    );
     return false;
   }
 }
