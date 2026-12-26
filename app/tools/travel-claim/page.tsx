@@ -472,10 +472,15 @@ export default function TravelClaimGenerator() {
     itinerary: null,
     receipts: null,
   } as Record<'orders' | 'itinerary' | 'receipts', string | null>);
-  const [uploadFiles, setUploadFiles] = useState({
+  // File names shown next to each upload box (null until a file is chosen).
+  const [uploadFiles, setUploadFiles] = useState<{
+    orders: string | null;
+    itinerary: string | null;
+    receipts: string[];
+  }>({
     orders: null,
     itinerary: null,
-    receipts: [] as string[],
+    receipts: [],
   });
 
   // Leg editing state
@@ -1145,11 +1150,12 @@ export default function TravelClaimGenerator() {
             existing.date === parsed.expenses[0]?.date
         );
 
-        const autoLinkedLeg = parsed.dateRange
+        const receiptDateRange = parsed.dateRange;
+        const autoLinkedLeg = receiptDateRange
           ? itinerarySnapshot.find((leg) => {
               const startDate = leg.departureDate;
               if (!startDate) return false;
-              return startDate >= parsed.dateRange.start && startDate <= parsed.dateRange.end;
+              return startDate >= receiptDateRange.start && startDate <= receiptDateRange.end;
             })
           : undefined;
 
