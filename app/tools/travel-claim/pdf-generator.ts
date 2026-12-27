@@ -130,33 +130,33 @@ export async function generateDD1351PDF(
       'form1[0].#subform[0].#subform[3].#subform[40].DateField1[2]',
       'form1[0].#subform[0].#subform[3].#subform[40].DateField1[3]',
       'form1[0].#subform[0].#subform[3].#subform[40].DateField1[4]',
-      'form1[0].#subform[0].#subform[3].#subform[45].DateField1[5]',
-      'form1[0].#subform[0].#subform[3].#subform[45].DateField1[6]',
-      'form1[0].#subform[0].#subform[3].#subform[45].DateField1[7]',
-      'form1[0].#subform[0].#subform[3].#subform[45].DateField1[8]',
-      'form1[0].#subform[0].#subform[3].#subform[45].DateField1[9]',
+      'form1[0].#subform[0].#subform[45].DateField1[5]',
+      'form1[0].#subform[0].#subform[45].DateField1[6]',
+      'form1[0].#subform[0].#subform[45].DateField1[7]',
+      'form1[0].#subform[0].#subform[45].DateField1[8]',
+      'form1[0].#subform[0].#subform[45].DateField1[9]',
     ];
     const expenseDescFieldNames = [
       'form1[0].#subform[0].#subform[3].#subform[40].TextField3[30]',
       'form1[0].#subform[0].#subform[3].#subform[40].TextField3[31]',
       'form1[0].#subform[0].#subform[3].#subform[40].TextField3[32]',
       'form1[0].#subform[0].#subform[3].#subform[40].TextField3[33]',
-      'form1[0].#subform[0].#subform[3].#subform[45].TextField3[34]',
-      'form1[0].#subform[0].#subform[3].#subform[45].TextField3[35]',
-      'form1[0].#subform[0].#subform[3].#subform[45].TextField3[36]',
-      'form1[0].#subform[0].#subform[3].#subform[45].TextField3[37]',
-      'form1[0].#subform[0].#subform[3].#subform[45].TextField3[38]',
+      'form1[0].#subform[0].#subform[45].TextField3[34]',
+      'form1[0].#subform[0].#subform[45].TextField3[35]',
+      'form1[0].#subform[0].#subform[45].TextField3[36]',
+      'form1[0].#subform[0].#subform[45].TextField3[37]',
+      'form1[0].#subform[0].#subform[45].TextField3[38]',
     ];
     const expenseAmountFieldNames = [
       'form1[0].#subform[0].#subform[3].#subform[40].DecimalField5[0]',
       'form1[0].#subform[0].#subform[3].#subform[40].DecimalField5[1]',
       'form1[0].#subform[0].#subform[3].#subform[40].DecimalField5[2]',
       'form1[0].#subform[0].#subform[3].#subform[40].DecimalField5[3]',
-      'form1[0].#subform[0].#subform[3].#subform[45].DecimalField5[4]',
-      'form1[0].#subform[0].#subform[3].#subform[45].DecimalField5[5]',
-      'form1[0].#subform[0].#subform[3].#subform[45].DecimalField5[6]',
-      'form1[0].#subform[0].#subform[3].#subform[45].DecimalField5[7]',
-      'form1[0].#subform[0].#subform[3].#subform[45].DecimalField5[8]',
+      'form1[0].#subform[0].#subform[45].DecimalField5[4]',
+      'form1[0].#subform[0].#subform[45].DecimalField5[5]',
+      'form1[0].#subform[0].#subform[45].DecimalField5[6]',
+      'form1[0].#subform[0].#subform[45].DecimalField5[7]',
+      'form1[0].#subform[0].#subform[45].DecimalField5[8]',
     ];
 
     // === CHECKBOXES ===
@@ -172,20 +172,30 @@ export async function generateDD1351PDF(
       true
     ); // Unaccompanied
 
-    if (gtccTotal > 0) {
-      tryCheckBox(form, 'form1[0].#subform[0].#subform[2].CheckBox1[2]', true); // Split disbursement
-    }
+    // Split disbursement. The blank form comes with this checked, so clear it when unused.
+    tryCheckBox(
+      form,
+      'form1[0].#subform[0].#subform[2].CheckBox1[2]',
+      gtccTotal > 0
+    );
 
-    if (formData.travelType === 'CONUS') {
+    // Block 17: trip length, from the first departure to the last arrival
+    const firstTripLeg = formData.itinerary[0];
+    const lastTripLeg = formData.itinerary[formData.itinerary.length - 1];
+    const tripHours = firstTripLeg
+      ? calculateTotalTravelTime({
+          ...firstTripLeg,
+          arrivalDate: lastTripLeg.arrivalDate,
+          arrivalTime: lastTripLeg.arrivalTime,
+          arrivalTimezone: lastTripLeg.arrivalTimezone,
+        })
+      : 0;
+    // Left blank when the dates or times are missing or out of order
+    if (tripHours > 0) {
+      const durationBox = tripHours <= 12 ? 4 : tripHours <= 24 ? 5 : 6;
       tryCheckBox(
         form,
-        'form1[0].#subform[0].#subform[3].#subform[41].CheckBox2[4]',
-        true
-      );
-    } else {
-      tryCheckBox(
-        form,
-        'form1[0].#subform[0].#subform[3].#subform[41].CheckBox2[5]',
+        `form1[0].#subform[0].#subform[3].#subform[41].CheckBox2[${durationBox}]`,
         true
       );
     }
@@ -244,15 +254,17 @@ export async function generateDD1351PDF(
       );
     }
 
+    // Dates are stored as YYYY-MM-DD. Slice the text instead of using new Date(),
+    // which reads it as UTC and prints the day before in U.S. time zones.
+
     // === ITINERARY ===
     if (formData.itinerary.length > 0) {
       const firstLeg = formData.itinerary[0];
       if (firstLeg.departureDate) {
-        const firstDate = new Date(firstLeg.departureDate);
         trySetTextField(
           form,
           'form1[0].#subform[0].#subform[3].#subform[7].DecimalField2[1]',
-          firstDate.getFullYear().toString()
+          firstLeg.departureDate.slice(0, 4)
         );
       }
 
@@ -261,13 +273,7 @@ export async function generateDD1351PDF(
 
         // Departure date (MM/DD format)
         if (leg.departureDate) {
-          const depDate = new Date(leg.departureDate);
-          const depDateStr = `${(depDate.getMonth() + 1)
-            .toString()
-            .padStart(2, '0')}/${depDate
-            .getDate()
-            .toString()
-            .padStart(2, '0')}`;
+          const depDateStr = leg.departureDate.slice(5).replace('-', '/');
 
           const departureFieldName = departureFieldNames[index];
           if (departureFieldName) {
@@ -277,14 +283,8 @@ export async function generateDD1351PDF(
 
         // Arrival date
         if (leg.arrivalDate) {
-          const arrDate = new Date(leg.arrivalDate);
-          const arrDateStr = `${(arrDate.getMonth() + 1)
-            .toString()
-            .padStart(2, '0')}/${arrDate
-            .getDate()
-            .toString()
-            .padStart(2, '0')}`;
-          const arrivalFieldName = arrivalFieldNames[index];
+          const arrDateStr = leg.arrivalDate.slice(5).replace('-', '/');
+          const arrivalFieldName = arrivalFieldNames[index + 1];
           if (arrivalFieldName) {
             trySetTextField(form, arrivalFieldName, arrDateStr, 8);
           }
@@ -341,11 +341,8 @@ export async function generateDD1351PDF(
     let expenseRow = 0;
     formData.additionalExpenses.forEach((expense) => {
       if (!expense.paidWithGTCC && expenseRow < expenseDateFieldNames.length) {
-        const expDate = new Date(expense.date);
-        const dateStr = `${expDate.getFullYear()}${(expDate.getMonth() + 1)
-          .toString()
-          .padStart(2, '0')}${expDate.getDate().toString().padStart(2, '0')}`;
-        trySetTextField(form, expenseDateFieldNames[expenseRow], dateStr);
+        const dateStr = expense.date.replaceAll('-', '');
+        trySetTextField(form, expenseDateFieldNames[expenseRow], dateStr, 7);
         trySetTextField(form, expenseDescFieldNames[expenseRow], expense.description);
         trySetTextField(form, expenseAmountFieldNames[expenseRow], expense.amount.toFixed(2));
         expenseRow++;
@@ -596,6 +593,8 @@ if (tdyLeg) {
     // Signature fields
     trySetTextField(form, 'Full_Name_2', fullName);
     trySetTextField(form, 'Date_2', dateStr);
+    // The blank form comes with an old date in the approving official's box
+    trySetTextField(form, 'Date_3', '');
   } catch (e) {
     console.warn('Error filling Comp Time form:', e);
   }
