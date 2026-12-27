@@ -172,20 +172,30 @@ export async function generateDD1351PDF(
       true
     ); // Unaccompanied
 
-    if (gtccTotal > 0) {
-      tryCheckBox(form, 'form1[0].#subform[0].#subform[2].CheckBox1[2]', true); // Split disbursement
-    }
+    // Split disbursement. The blank form comes with this checked, so clear it when unused.
+    tryCheckBox(
+      form,
+      'form1[0].#subform[0].#subform[2].CheckBox1[2]',
+      gtccTotal > 0
+    );
 
-    if (formData.travelType === 'CONUS') {
+    // Block 17: trip length, from the first departure to the last arrival
+    const firstTripLeg = formData.itinerary[0];
+    const lastTripLeg = formData.itinerary[formData.itinerary.length - 1];
+    const tripHours = firstTripLeg
+      ? calculateTotalTravelTime({
+          ...firstTripLeg,
+          arrivalDate: lastTripLeg.arrivalDate,
+          arrivalTime: lastTripLeg.arrivalTime,
+          arrivalTimezone: lastTripLeg.arrivalTimezone,
+        })
+      : 0;
+    // Left blank when the dates or times are missing or out of order
+    if (tripHours > 0) {
+      const durationBox = tripHours <= 12 ? 4 : tripHours <= 24 ? 5 : 6;
       tryCheckBox(
         form,
-        'form1[0].#subform[0].#subform[3].#subform[41].CheckBox2[4]',
-        true
-      );
-    } else {
-      tryCheckBox(
-        form,
-        'form1[0].#subform[0].#subform[3].#subform[41].CheckBox2[5]',
+        `form1[0].#subform[0].#subform[3].#subform[41].CheckBox2[${durationBox}]`,
         true
       );
     }
