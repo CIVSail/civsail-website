@@ -7,7 +7,7 @@
  * and Comp Time for Travel request forms.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Plane,
   MapPin,
@@ -68,6 +68,7 @@ import {
   formatDecimalHours,
   isTravelEligibleForCompTime,
 } from './comp-time-utils';
+import { calculateGtccTotal, getClaimExpenses, getItineraryExpenses } from './expense-utils';
 
 import { generateAndDownloadPDFs, generateTravelClaimPackage } from './pdf-generator';
 import { parseISO } from 'date-fns';
@@ -474,14 +475,13 @@ export default function TravelClaimGenerator() {
     receipts: null,
   } as Record<'orders' | 'itinerary' | 'receipts', string | null>);
   // File names shown next to each upload box (null until a file is chosen).
+  // Receipts are listed from formData.receipts, so each one can be removed.
   const [uploadFiles, setUploadFiles] = useState<{
     orders: string | null;
     itinerary: string | null;
-    receipts: string[];
   }>({
     orders: null,
     itinerary: null,
-    receipts: [],
   });
 
   // Leg editing state
@@ -862,6 +862,39 @@ export default function TravelClaimGenerator() {
     }));
   };
 
+  // The id ties an expense to its receipt, so a receipt can only be added once.
+  const receiptExpenseId = (receiptId: string) => `exp-${receiptId}`;
+
+  const isReceiptOnClaim = (receipt: ReceiptItem) =>
+    formData.additionalExpenses.some((exp) => exp.id === receiptExpenseId(receipt.id));
+
+  const addReceiptExpense = (receipt: ReceiptItem) => {
+    setFormData((prev) => ({
+      ...prev,
+      additionalExpenses: [
+        ...prev.additionalExpenses,
+        {
+          id: receiptExpenseId(receipt.id),
+          date: receipt.date ?? '',
+          description: receipt.vendor ?? '',
+          amount: receipt.amount ?? 0,
+          paidWithGTCC: false,
+        },
+      ],
+    }));
+  };
+
+  // Also removes the expense made from it, so a wrong file can't leave a charge behind.
+  const removeReceipt = (receiptId: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      receipts: (prev.receipts ?? []).filter((receipt) => receipt.id !== receiptId),
+      additionalExpenses: prev.additionalExpenses.filter(
+        (exp) => exp.id !== receiptExpenseId(receiptId)
+      ),
+    }));
+  };
+
   // ============================================
   // PDF GENERATION
   // ============================================
@@ -879,34 +912,6 @@ export default function TravelClaimGenerator() {
       setIsGenerating(false);
     }
   };
-
-  // ============================================
-  // CALCULATE GTCC TOTAL
-  // ============================================
-
-  const calculateGTCCTotal = useCallback(() => {
-    let total = 0;
-
-    formData.itinerary.forEach((leg) => {
-      if (leg.transport.paidWithGTCC && leg.transport.cost) {
-        total += leg.transport.cost;
-      }
-      if (leg.transport.baggagePaidWithGTCC && leg.transport.baggageCost) {
-        total += leg.transport.baggageCost;
-      }
-      if (leg.delayHotelPaidWithGTCC && leg.delayHotelCost) {
-        total += leg.delayHotelCost;
-      }
-    });
-
-    formData.additionalExpenses.forEach((exp) => {
-      if (exp.paidWithGTCC) {
-        total += exp.amount;
-      }
-    });
-
-    return total;
-  }, [formData.itinerary, formData.additionalExpenses]);
 
   // ============================================
   // RENDER STEP CONTENT
@@ -1121,10 +1126,6 @@ export default function TravelClaimGenerator() {
   const handleReceiptFilesUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
     updateUploadStatus('receipts', 'uploading', null);
-    setUploadFiles((prev) => ({
-      ...prev,
-      receipts: [...prev.receipts, ...Array.from(files).map((file) => file.name)],
-    }));
     try {
       updateUploadStatus('receipts', 'extracting');
       const parsedReceipts: ReceiptItem[] = [];
@@ -1391,6 +1392,10 @@ export default function TravelClaimGenerator() {
                       accept="application/pdf,image/*"
                       multiple
                       className="sr-only"
+                      // Lets a removed receipt be chosen again
+                      onClick={(e) => {
+                        e.currentTarget.value = '';
+                      }}
                       onChange={(e) => handleReceiptFilesUpload(e.target.files)}
                     />
                   </label>
@@ -1398,14 +1403,15 @@ export default function TravelClaimGenerator() {
                 {uploadErrors.receipts && (
                   <p className="mt-2 text-xs text-red-600">{uploadErrors.receipts}</p>
                 )}
-                {uploadFiles.receipts.length > 0 && (
+                {(formData.receipts ?? []).length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-2">
-                    {uploadFiles.receipts.map((file) => (
+                    {(formData.receipts ?? []).map((receipt) => (
                       <span
-                        key={file}
-                        className="text-xs bg-white border border-gray-200 rounded-full px-2 py-0.5 text-gray-600"
+                        key={receipt.id}
+                        className="inline-flex items-center gap-1 text-xs bg-white border border-gray-200 rounded-full px-2 py-0.5 text-gray-600"
                       >
-                        {file}
+                        {receipt.fileName}
+                        {renderRemoveReceipt(receipt)}
                       </span>
                     ))}
                   </div>
@@ -2395,8 +2401,89 @@ export default function TravelClaimGenerator() {
   // STEP 3: EXPENSES
   // ============================================
 
+  const renderExpenseRows = (expenses: AdditionalExpense[]) => (
+    <ul className="divide-y divide-gray-100">
+      {expenses.map((expense) => (
+        <li key={expense.id} className="flex items-center justify-between gap-4 py-2 text-sm">
+          <div className="min-w-0">
+            <p className="font-medium text-gray-900 break-words">
+              {expense.description || 'No description'}
+            </p>
+            <p className="text-xs text-gray-500">
+              {expense.date ? parseISO(expense.date).toLocaleDateString() : 'No date'}
+              {' • '}
+              {expense.paidWithGTCC ? 'Paid with GTCC' : 'Paid out of pocket'}
+            </p>
+          </div>
+          <p className="font-medium text-gray-900">${expense.amount.toFixed(2)}</p>
+        </li>
+      ))}
+    </ul>
+  );
+
+  const renderRemoveReceipt = (receipt: ReceiptItem) => {
+    const label = `Remove ${receipt.fileName}${
+      isReceiptOnClaim(receipt) ? ' and its expense' : ''
+    }`;
+    return (
+      <button
+        type="button"
+        onClick={() => removeReceipt(receipt.id)}
+        aria-label={label}
+        title={label}
+        className="text-red-600 hover:bg-red-50 p-1 rounded transition-colors"
+      >
+        <Trash2 className="w-3.5 h-3.5" />
+      </button>
+    );
+  };
+
+  const renderReceiptActions = (receipt: ReceiptItem) => {
+    const onClaim = isReceiptOnClaim(receipt);
+    // A fare on the itinerary and its receipt are the same cost, so claiming both
+    // would ask to be paid twice.
+    const sameAmount =
+      !onClaim &&
+      getClaimExpenses(formData).some((expense) => expense.amount === receipt.amount);
+
+    return (
+      <div className="mt-2 w-full text-xs">
+        <div className="flex items-center gap-3">
+          {onClaim ? (
+            <span className="inline-flex items-center gap-1 text-green-700">
+              <Check className="w-3.5 h-3.5" />
+              Added to expenses
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => addReceiptExpense(receipt)}
+              className="inline-flex items-center gap-1 font-medium text-blue-600 hover:text-blue-700"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add to expenses
+            </button>
+          )}
+          {renderRemoveReceipt(receipt)}
+        </div>
+        {sameAmount && (
+          <p className="mt-1 text-amber-700">
+            Your claim already has an expense for ${receipt.amount?.toFixed(2)}. Check that this
+            isn&apos;t the same one.
+          </p>
+        )}
+      </div>
+    );
+  };
+
   const renderExpensesStep = () => {
-    const gtccTotal = calculateGTCCTotal();
+    const gtccTotal = calculateGtccTotal(formData);
+    const itineraryExpenses = getItineraryExpenses(formData);
+    // Deleting a leg or uploading a new itinerary leaves its receipts pointing at a
+    // leg that is gone. Show them as unassigned so they don't disappear.
+    const unassignedReceipts = (formData.receipts ?? []).filter(
+      (receipt) => !formData.itinerary.some((leg) => leg.id === receipt.linkedLegId)
+    );
 
     return (
       <div className="space-y-6">
@@ -2419,6 +2506,18 @@ export default function TravelClaimGenerator() {
                 ${gtccTotal.toFixed(2)}
               </p>
             </div>
+          </SectionCard>
+        )}
+
+        {itineraryExpenses.length > 0 && (
+          <SectionCard
+            title="From Your Itinerary"
+            icon={<Plane className="w-5 h-5 text-violet-600" />}
+          >
+            <p className="text-sm text-gray-600 mb-2">
+              These are already on your claim. To change one, edit its leg on the Itinerary step.
+            </p>
+            {renderExpenseRows(itineraryExpenses)}
           </SectionCard>
         )}
 
@@ -2528,7 +2627,7 @@ export default function TravelClaimGenerator() {
         >
           <div className="flex items-center justify-between">
             <p className="text-sm text-gray-600">
-              Upload receipts and assign them to the leg they belong to.
+              Upload receipts, then add the ones you are claiming to your expenses. Check the amount after adding.
             </p>
             <label className="inline-flex items-center justify-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium">
               Add receipts
@@ -2537,6 +2636,10 @@ export default function TravelClaimGenerator() {
                 accept="application/pdf,image/*"
                 multiple
                 className="sr-only"
+                // Lets a removed receipt be chosen again
+                onClick={(e) => {
+                  e.currentTarget.value = '';
+                }}
                 onChange={(e) => handleReceiptFilesUpload(e.target.files)}
               />
             </label>
@@ -2546,9 +2649,7 @@ export default function TravelClaimGenerator() {
           <div className="border border-gray-100 rounded-xl p-4">
             <p className="text-sm font-semibold text-gray-900">Unassigned receipts</p>
             <div className="mt-3 space-y-3">
-                {(formData.receipts ?? [])
-                  .filter((receipt) => !receipt.linkedLegId)
-                  .map((receipt) => (
+                {unassignedReceipts.map((receipt) => (
                     <div
                       key={receipt.id}
                       className={`rounded-lg border p-3 text-sm ${
@@ -2599,10 +2700,10 @@ export default function TravelClaimGenerator() {
                           AI wasn't sure — please confirm.
                         </p>
                       )}
+                      {renderReceiptActions(receipt)}
                     </div>
                   ))}
-                {(formData.receipts ?? []).filter((receipt) => !receipt.linkedLegId)
-                  .length === 0 && (
+                {unassignedReceipts.length === 0 && (
                   <p className="text-sm text-gray-500">No unassigned receipts.</p>
                 )}
               </div>
@@ -2651,6 +2752,7 @@ export default function TravelClaimGenerator() {
                               >
                                 Unassign
                               </button>
+                              {renderReceiptActions(receipt)}
                             </div>
                           ))
                         )}
@@ -2815,7 +2917,11 @@ export default function TravelClaimGenerator() {
       formData.itinerary.length > 0
         ? calculateAllCompTime(formData.itinerary, formData.traveler)
         : { totals: { compTimeRequested: 0 } };
-    const gtccTotal = calculateGTCCTotal();
+    const gtccTotal = calculateGtccTotal(formData);
+    const claimExpenses = getClaimExpenses(formData);
+    const unclaimedReceipts = (formData.receipts ?? []).filter(
+      (receipt) => !isReceiptOnClaim(receipt)
+    ).length;
 
     return (
       <div className="space-y-6">
@@ -2956,6 +3062,28 @@ export default function TravelClaimGenerator() {
                   </button>
                 </div>
               ))}
+            </div>
+          )}
+        </SectionCard>
+
+        {/* Expenses Summary */}
+        <SectionCard
+          title="Expenses"
+          icon={<DollarSign className="w-5 h-5 text-violet-600" />}
+        >
+          {claimExpenses.length === 0 ? (
+            <p className="text-gray-500 text-center py-4">No expenses added.</p>
+          ) : (
+            renderExpenseRows(claimExpenses)
+          )}
+          {unclaimedReceipts > 0 && (
+            <div className="mt-4">
+              <InfoBox type="warning">
+                {unclaimedReceipts === 1
+                  ? '1 uploaded receipt is not on this claim.'
+                  : `${unclaimedReceipts} uploaded receipts are not on this claim.`}{' '}
+                To claim a cost that isn&apos;t listed above, go back to the Expenses step and add it.
+              </InfoBox>
             </div>
           )}
         </SectionCard>

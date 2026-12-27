@@ -18,6 +18,7 @@ import {
   calculateTotalTravelTime,
   calculateDutyHours,
 } from './comp-time-utils';
+import { calculateGtccTotal, getClaimExpenses } from './expense-utils';
 
 // ============================================
 // DD 1351-2 PDF GENERATION
@@ -34,24 +35,7 @@ export async function generateDD1351PDF(
   const pdfDoc = await PDFDocument.load(existingPdfBytes, {ignoreEncryption: true});
   const form = pdfDoc.getForm();
 
-  // Calculate GTCC total for split disbursement
-  let gtccTotal = 0;
-  formData.itinerary.forEach((leg) => {
-    if (leg.transport.paidWithGTCC && leg.transport.cost) {
-      gtccTotal += leg.transport.cost;
-    }
-    if (leg.transport.baggagePaidWithGTCC && leg.transport.baggageCost) {
-      gtccTotal += leg.transport.baggageCost;
-    }
-    if (leg.delayHotelPaidWithGTCC && leg.delayHotelCost) {
-      gtccTotal += leg.delayHotelCost;
-    }
-  });
-  formData.additionalExpenses.forEach((exp) => {
-    if (exp.paidWithGTCC) {
-      gtccTotal += exp.amount;
-    }
-  });
+  const gtccTotal = calculateGtccTotal(formData);
 
   try {
     const identityValue = formData.traveler.dodId || '';
@@ -328,7 +312,7 @@ export async function generateDD1351PDF(
         }
 
         // Lodging cost
-        if (leg.delayHotelCost) {
+        if (leg.hadExtendedDelay && leg.delayHotelCost) {
           const lodgingFieldName = lodgingFieldNames[index + 1];
           if (lodgingFieldName) {
             trySetTextField(form, lodgingFieldName, leg.delayHotelCost.toFixed(2));
@@ -337,17 +321,32 @@ export async function generateDD1351PDF(
       });
     }
 
-    // === ADDITIONAL EXPENSES ===
-    let expenseRow = 0;
-    formData.additionalExpenses.forEach((expense) => {
-      if (!expense.paidWithGTCC && expenseRow < expenseDateFieldNames.length) {
-        const dateStr = expense.date.replaceAll('-', '');
-        trySetTextField(form, expenseDateFieldNames[expenseRow], dateStr, 7);
-        trySetTextField(form, expenseDescFieldNames[expenseRow], expense.description);
-        trySetTextField(form, expenseAmountFieldNames[expenseRow], expense.amount.toFixed(2));
-        expenseRow++;
-      }
+    // === REIMBURSABLE EXPENSES ===
+    // Card charges are left out here. They only count toward the split disbursement.
+    const outOfPocket = getClaimExpenses(formData).filter((exp) => !exp.paidWithGTCC);
+    const expenseRows = expenseDateFieldNames.length;
+    outOfPocket.slice(0, expenseRows).forEach((expense, row) => {
+      trySetTextField(form, expenseDateFieldNames[row], expense.date.replaceAll('-', ''), 7);
+      trySetTextField(form, expenseDescFieldNames[row], expense.description);
+      trySetTextField(form, expenseAmountFieldNames[row], expense.amount.toFixed(2));
     });
+
+    // The form says to continue in the remarks (block 29) when it runs out of space
+    if (outOfPocket.length > expenseRows) {
+      const extraExpenses = outOfPocket
+        .slice(expenseRows)
+        .map((exp) =>
+          [exp.date.replaceAll('-', ''), exp.description, `$${exp.amount.toFixed(2)}`]
+            .filter(Boolean)
+            .join(' ')
+        )
+        .join('; ');
+      trySetTextField(
+        form,
+        'form1[0].#subform[50].TextField2[32]',
+        `Block 18 continued: ${extraExpenses}`
+      );
+    }
   } catch (e) {
     console.warn('Error filling DD 1351-2:', e);
   }
