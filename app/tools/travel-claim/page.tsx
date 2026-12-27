@@ -1066,21 +1066,18 @@ export default function TravelClaimGenerator() {
       updateUploadStatus('orders', 'extracting');
       const pdfText = await extractTextFromPdf(Buffer.from(await file.arrayBuffer()));
       const trimmedPdfText = pdfText.trim();
-      console.log('[Orders Text Preview]', file.name, trimmedPdfText.slice(0, 200));
-      console.log('[Orders Text Length]', file.name, trimmedPdfText.length);
       if (trimmedPdfText) {
-        console.log('[Orders Text]', file.name, trimmedPdfText);
         applyOrdersExtraction(trimmedPdfText);
         updateUploadStatus('orders', 'ready');
         return;
       }
 
       const result = await extractAllOcrText(file);
-      console.log('[Orders OCR]', file.name, result.text);
       applyOrdersExtraction(result.text);
       updateUploadStatus('orders', 'ready');
     } catch (err) {
-      console.error('[Orders Text Error]', err);
+      // Orders hold names, DoD IDs and travel plans, so log only the error type.
+      console.error('[Orders] Read failed:', err instanceof Error ? err.name : 'Unknown');
       updateUploadStatus(
         'orders',
         'error',

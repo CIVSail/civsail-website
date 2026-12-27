@@ -197,11 +197,18 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, results });
   } catch (error) {
-    console.error('[OCR API] Travel receipt error:', error);
+    // Raw errors can include file paths or document contents, so log only a
+    // short code (e.g. ENOENT) and send the mariner a message they can act on.
+    const code =
+      error instanceof Error
+        ? (error as NodeJS.ErrnoException).code ?? error.name
+        : 'Unknown';
+    console.error('[OCR API] Travel receipt failed:', code);
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : 'Internal server error',
+        error:
+          'We could not read this document. Try a clearer scan, or enter the details manually.',
       },
       { status: 500 }
     );
