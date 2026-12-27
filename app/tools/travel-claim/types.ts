@@ -318,13 +318,14 @@ export const LOCATION_OPTIONS: { value: LocationType; label: string; placeholder
  * CB = Commercial Bus, CR = Commercial Rail, CV = Commercial Vessel
  * PA = POV Auto, PM = POV Motorcycle, GT = Government Transport
  */
-export const TRANSPORT_OPTIONS: { value: TransportType; label: string; mode: TransportMode; hasCost: boolean; hasMiles: boolean }[] = [
+export const TRANSPORT_OPTIONS: { value: TransportType; label: string; mode: TransportMode; hasCost: boolean; hasMiles: boolean; /** Name on the voucher's expense list. Set it whenever hasCost is true. */ expenseName?: string }[] = [
   { 
     value: 'taxi-uber', 
     label: 'Taxi/Uber', 
     mode: 'CA', 
     hasCost: true, 
-    hasMiles: false 
+    hasMiles: false,
+    expenseName: 'Taxi/Uber'
   },
   { 
     value: 'govt-ticket-flight', 
@@ -345,7 +346,8 @@ export const TRANSPORT_OPTIONS: { value: TransportType; label: string; mode: Tra
     label: 'A Rental Vehicle was allowed on your orders, and you need reimbursement', 
     mode: 'CA', 
     hasCost: true, 
-    hasMiles: false 
+    hasMiles: false,
+    expenseName: 'Rental car'
   },
   { 
     value: 'pov-auto', 
@@ -366,7 +368,8 @@ export const TRANSPORT_OPTIONS: { value: TransportType; label: string; mode: Tra
     label: 'Commercial flight with ticket purchased with your own money and need reimbursement', 
     mode: 'CP', 
     hasCost: true, 
-    hasMiles: false 
+    hasMiles: false,
+    expenseName: 'Airfare'
   },
   { 
     value: 'govt-aircraft', 
@@ -394,21 +397,24 @@ export const TRANSPORT_OPTIONS: { value: TransportType; label: string; mode: Tra
     label: 'Commercial Bus with ticket purchased with your own money and need reimbursement', 
     mode: 'CB', 
     hasCost: true, 
-    hasMiles: false 
+    hasMiles: false,
+    expenseName: 'Bus fare'
   },
   { 
     value: 'commercial-train-reimburse', 
     label: 'Commercial Train with ticket purchased with your own money and need reimbursement', 
     mode: 'CR', 
     hasCost: true, 
-    hasMiles: false 
+    hasMiles: false,
+    expenseName: 'Train fare'
   },
   { 
     value: 'ferry', 
     label: 'Ferry/Commercial Vessel', 
     mode: 'CV', 
     hasCost: true, 
-    hasMiles: false 
+    hasMiles: false,
+    expenseName: 'Ferry fare'
   },
 ];
 

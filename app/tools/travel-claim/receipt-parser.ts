@@ -38,12 +38,12 @@ const CATEGORY_KEYWORDS: Record<ReceiptCategory, string[]> = {
   other: [],
 };
 
-function normalizeAmount(value: string): number | null {
-  const cleaned = value.replace(/[^0-9.]/g, '');
-  if (!cleaned) return null;
-  const amount = Number.parseFloat(cleaned);
-  if (Number.isNaN(amount)) return null;
-  return Math.round(amount * 100) / 100;
+// 42.00, 42,00, 1,234.56 or 1.234,56. Always ends in two decimals.
+const AMOUNT = '[0-9]{1,3}(?:[.,][0-9]{3})+[.,][0-9]{2}|[0-9]+[.,][0-9]{2}';
+
+// Reads the digits as cents, because receipts from abroad swap the comma and the point.
+function normalizeAmount(value: string): number {
+  return Number(value.replace(/[^0-9]/g, '')) / 100;
 }
 
 function parseDate(text: string): string | null {
@@ -153,29 +153,27 @@ function guessMerchant(lines: string[]): string | undefined {
     .map((line) => line.trim())
     .filter((line) => line.length >= 3 && line.length <= 50)
     .filter((line) => /[A-Za-z]/.test(line))
-    .filter((line) => !/invoice|receipt|total|tax|amount due|balance due/i.test(line));
+    .filter((line) => !/invoice|receipt|total|\btax\b|amount due|balance due/i.test(line));
 
   return candidates[0];
 }
 
-function extractTotal(text: string): number | null {
+function extractTotal(receiptText: string): number | null {
+  // Otherwise "total" matches inside "subtotal", which leaves out tax and tip
+  const text = receiptText.replace(/sub[\s-]?total/gi, 'sub');
   const lower = text.toLowerCase();
   for (const keyword of TOTAL_KEYWORDS) {
     const index = lower.indexOf(keyword);
     if (index === -1) continue;
     const slice = text.slice(index, index + 80);
-    const amountMatch = slice.match(/\$?\s*([0-9]+[.,][0-9]{2})/);
+    const amountMatch = slice.match(new RegExp(AMOUNT));
     if (amountMatch) {
-      return normalizeAmount(amountMatch[1]);
+      return normalizeAmount(amountMatch[0]);
     }
   }
 
-  const fallback = text.match(/\$\s*([0-9]+[.,][0-9]{2})/g);
-  if (!fallback || fallback.length === 0) return null;
-  const last = fallback[fallback.length - 1];
-  const amountMatch = last.match(/([0-9]+[.,][0-9]{2})/);
-  if (!amountMatch) return null;
-  return normalizeAmount(amountMatch[1]);
+  const fallback = text.match(new RegExp(`\\$\\s*(?:${AMOUNT})`, 'g'));
+  return fallback ? normalizeAmount(fallback[fallback.length - 1]) : null;
 }
 
 export function parseReceiptText(
