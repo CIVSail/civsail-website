@@ -70,6 +70,7 @@ import {
 } from './comp-time-utils';
 
 import { generateAndDownloadPDFs, generateTravelClaimPackage } from './pdf-generator';
+import { parseISO } from 'date-fns';
 import { createPayClient } from '@/lib/supabase/pay-client';
 import { createClient } from '@/lib/supabase/client';
 import SaveToAccount from '@/components/tools/SaveToAccount';
@@ -1202,8 +1203,8 @@ export default function TravelClaimGenerator() {
 
   const formatReceiptDateRange = (range?: { start: string; end: string }) => {
     if (!range) return null;
-    const start = new Date(range.start);
-    const end = new Date(range.end);
+    const start = parseISO(range.start);
+    const end = parseISO(range.end);
     if (Number.isNaN(start.valueOf()) || Number.isNaN(end.valueOf())) {
       return `${range.start}–${range.end}`;
     }
@@ -1932,7 +1933,7 @@ export default function TravelClaimGenerator() {
             <div className="flex items-center gap-2">
               {leg.departureDate && leg.departureTime && (
                 <span className="text-sm text-gray-500">
-                  {new Date(leg.departureDate).toLocaleDateString()}{' '}
+                  {parseISO(leg.departureDate).toLocaleDateString()}{' '}
                   {leg.departureTime}
                 </span>
               )}
@@ -2923,14 +2924,14 @@ export default function TravelClaimGenerator() {
                       <div className="text-sm text-gray-500 mt-1">
                         {leg.departureDate && leg.departureTime && (
                           <>
-                            {new Date(leg.departureDate).toLocaleDateString()}{' '}
+                            {parseISO(leg.departureDate).toLocaleDateString()}{' '}
                             {leg.departureTime}
                             {' → '}
                           </>
                         )}
                         {leg.arrivalDate && leg.arrivalTime && (
                           <>
-                            {new Date(leg.arrivalDate).toLocaleDateString()}{' '}
+                            {parseISO(leg.arrivalDate).toLocaleDateString()}{' '}
                             {leg.arrivalTime}
                           </>
                         )}
