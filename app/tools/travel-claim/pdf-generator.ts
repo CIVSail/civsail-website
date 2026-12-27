@@ -11,6 +11,7 @@ import {
   getStopReasonCode,
   getArrivalDateTime,
   ItineraryLeg,
+  Location,
 } from './types';
 import {
   calculateAllCompTime,
@@ -19,6 +20,9 @@ import {
   calculateDutyHours,
 } from './comp-time-utils';
 import { calculateGtccTotal, getClaimExpenses } from './expense-utils';
+
+/** A form could not be filled in. The message is worded for the mariner. */
+export class FormFillError extends Error {}
 
 // ============================================
 // DD 1351-2 PDF GENERATION
@@ -144,20 +148,20 @@ export async function generateDD1351PDF(
     ];
 
     // === CHECKBOXES ===
-    tryCheckBox(form, 'form1[0].#subform[0].#subform[1].CheckBox1[0]', true); // EFT payment
-    tryCheckBox(
+    setCheckBox(form, 'form1[0].#subform[0].#subform[1].CheckBox1[0]', true); // EFT payment
+    setCheckBox(
       form,
       'form1[0].#subform[0].#subform[42].#subform[43].CheckBox2[7]',
       true
     ); // TDY travel
-    tryCheckBox(
+    setCheckBox(
       form,
       'form1[0].#subform[0].#subform[3].#subform[5].CheckBox2[1]',
       true
     ); // Unaccompanied
 
     // Split disbursement. The blank form comes with this checked, so clear it when unused.
-    tryCheckBox(
+    setCheckBox(
       form,
       'form1[0].#subform[0].#subform[2].CheckBox1[2]',
       gtccTotal > 0
@@ -177,14 +181,14 @@ export async function generateDD1351PDF(
     // Left blank when the dates or times are missing or out of order
     if (tripHours > 0) {
       const durationBox = tripHours <= 12 ? 4 : tripHours <= 24 ? 5 : 6;
-      tryCheckBox(
+      setCheckBox(
         form,
         `form1[0].#subform[0].#subform[3].#subform[41].CheckBox2[${durationBox}]`,
         true
       );
     }
 
-    tryCheckBox(
+    setCheckBox(
       form,
       'form1[0].#subform[0].#subform[3].four[0].CheckBox3[1]',
       true
@@ -193,45 +197,45 @@ export async function generateDD1351PDF(
     // === TEXT FIELDS ===
     const fullName =
       `${formData.traveler.lastName}, ${formData.traveler.firstName} ${formData.traveler.middleInitial}`.trim();
-    trySetTextField(form, 'form1[0].#subform[0].#subform[3].TextField2[0]', fullName);
-    trySetTextField(
+    setTextField(form, 'form1[0].#subform[0].#subform[3].TextField2[0]', fullName);
+    setTextField(
       form,
       'form1[0].#subform[0].#subform[3].TextField2[1]',
       `GS-${formData.traveler.grade}`
     );
-    trySetTextField(
+    setTextField(
       form,
       'form1[0].#subform[0].#subform[3].four[0].TextField2[0]',
       identityValue
     );
-    trySetTextField(form, 'form1[0].#subform[0].#subform[3].TextField2[2]', formData.traveler.street);
-    trySetTextField(form, 'form1[0].#subform[0].#subform[3].TextField2[3]', formData.traveler.city);
-    trySetTextField(form, 'form1[0].#subform[0].#subform[3].TextField2[4]', formData.traveler.state);
-    trySetTextField(form, 'form1[0].#subform[0].#subform[3].TextField2[5]', formData.traveler.zip);
-    trySetTextField(form, 'form1[0].#subform[0].#subform[3].TextField2[6]', formData.traveler.email);
-    trySetTextField(
+    setTextField(form, 'form1[0].#subform[0].#subform[3].TextField2[2]', formData.traveler.street);
+    setTextField(form, 'form1[0].#subform[0].#subform[3].TextField2[3]', formData.traveler.city);
+    setTextField(form, 'form1[0].#subform[0].#subform[3].TextField2[4]', formData.traveler.state);
+    setTextField(form, 'form1[0].#subform[0].#subform[3].TextField2[5]', formData.traveler.zip);
+    setTextField(form, 'form1[0].#subform[0].#subform[3].TextField2[6]', formData.traveler.email);
+    setTextField(
       form,
       'form1[0].#subform[0].#subform[3].#subform[5].TextField2[7]',
       formData.traveler.phone
     );
-    trySetTextField(
+    setTextField(
       form,
       'form1[0].#subform[0].#subform[3].#subform[5].TextField2[8]',
       formData.authorizationNumber
     );
-    trySetTextField(
+    setTextField(
       form,
       'form1[0].#subform[0].#subform[3].#subform[6].DecimalField2[0]',
       formData.receivedAdvance ? `$${formData.advanceAmount?.toFixed(2)}` : '$0'
     );
-    trySetTextField(
+    setTextField(
       form,
       'form1[0].#subform[0].#subform[3].#subform[5].TextField2[9]',
       'Military Sealift Command'
     );
 
     if (gtccTotal > 0) {
-      trySetTextField(
+      setTextField(
         form,
         'form1[0].#subform[0].#subform[2].DecimalField1[0]',
         gtccTotal.toFixed(2)
@@ -242,72 +246,50 @@ export async function generateDD1351PDF(
     // which reads it as UTC and prints the day before in U.S. time zones.
 
     // === ITINERARY ===
+    const legRows = departureFieldNames.length;
     if (formData.itinerary.length > 0) {
       const firstLeg = formData.itinerary[0];
       if (firstLeg.departureDate) {
-        trySetTextField(
+        setTextField(
           form,
           'form1[0].#subform[0].#subform[3].#subform[7].DecimalField2[1]',
           firstLeg.departureDate.slice(0, 4)
         );
       }
 
-      formData.itinerary.forEach((leg, index) => {
-        if (index >= placeFieldNames.length) return;
-
+      formData.itinerary.slice(0, legRows).forEach((leg, index) => {
         // Departure date (MM/DD format)
         if (leg.departureDate) {
-          const depDateStr = leg.departureDate.slice(5).replace('-', '/');
-
-          const departureFieldName = departureFieldNames[index];
-          if (departureFieldName) {
-            trySetTextField(form, departureFieldName, depDateStr, 8);
-          }
+          setTextField(form, departureFieldNames[index], formatMonthDay(leg.departureDate), 8);
         }
 
         // Arrival date
         if (leg.arrivalDate) {
-          const arrDateStr = leg.arrivalDate.slice(5).replace('-', '/');
-          const arrivalFieldName = arrivalFieldNames[index + 1];
-          if (arrivalFieldName) {
-            trySetTextField(form, arrivalFieldName, arrDateStr, 8);
-          }
+          setTextField(form, arrivalFieldNames[index + 1], formatMonthDay(leg.arrivalDate), 8);
         }
 
         if (index === 0) {
-          const fromDetails =
-            leg.from.type === 'HOR'
-              ? `HOR - ${leg.from.details}`
-              : leg.from.details || leg.from.type;
-          trySetTextField(form, placeFieldNames[0], fromDetails);
+          setTextField(form, placeFieldNames[0], formatPlace(leg.from));
         }
-
-        const destinationFieldName = placeFieldNames[index + 1];
-        if (destinationFieldName) {
-          const toDetails =
-            leg.to.type === 'HOR'
-              ? `HOR - ${leg.to.details}`
-              : leg.to.details || leg.to.type;
-          trySetTextField(form, destinationFieldName, toDetails);
-        }
+        setTextField(form, placeFieldNames[index + 1], formatPlace(leg.to));
 
         // Mode of transport
         const modeFieldName = modeFieldNames[index];
         if (modeFieldName) {
-          trySetTextField(form, modeFieldName, getTransportModeCode(leg.transport.type));
+          setTextField(form, modeFieldName, getTransportModeCode(leg.transport.type));
         }
 
         // Reason for stop
         const reasonFieldName = reasonFieldNames[index + 1];
         if (reasonFieldName) {
-          trySetTextField(form, reasonFieldName, getStopReasonCode(leg.reason));
+          setTextField(form, reasonFieldName, getStopReasonCode(leg.reason));
         }
 
         // Miles (for POV)
         if (leg.transport.miles) {
           const milesFieldName = milesFieldNames[index + 1];
           if (milesFieldName) {
-            trySetTextField(form, milesFieldName, leg.transport.miles.toString());
+            setTextField(form, milesFieldName, leg.transport.miles.toString());
           }
         }
 
@@ -315,7 +297,7 @@ export async function generateDD1351PDF(
         if (leg.hadExtendedDelay && leg.delayHotelCost) {
           const lodgingFieldName = lodgingFieldNames[index + 1];
           if (lodgingFieldName) {
-            trySetTextField(form, lodgingFieldName, leg.delayHotelCost.toFixed(2));
+            setTextField(form, lodgingFieldName, leg.delayHotelCost.toFixed(2));
           }
         }
       });
@@ -326,32 +308,36 @@ export async function generateDD1351PDF(
     const outOfPocket = getClaimExpenses(formData).filter((exp) => !exp.paidWithGTCC);
     const expenseRows = expenseDateFieldNames.length;
     outOfPocket.slice(0, expenseRows).forEach((expense, row) => {
-      trySetTextField(form, expenseDateFieldNames[row], expense.date.replaceAll('-', ''), 7);
-      trySetTextField(form, expenseDescFieldNames[row], expense.description);
-      trySetTextField(form, expenseAmountFieldNames[row], expense.amount.toFixed(2));
+      setTextField(form, expenseDateFieldNames[row], expense.date.replaceAll('-', ''), 7);
+      setTextField(form, expenseDescFieldNames[row], expense.description);
+      setTextField(form, expenseAmountFieldNames[row], expense.amount.toFixed(2));
     });
 
-    // The form says to continue in the remarks (block 29) when it runs out of space
-    if (outOfPocket.length > expenseRows) {
-      const extraExpenses = outOfPocket
-        .slice(expenseRows)
-        .map((exp) =>
-          [exp.date.replaceAll('-', ''), exp.description, `$${exp.amount.toFixed(2)}`]
-            .filter(Boolean)
-            .join(' ')
-        )
-        .join('; ');
-      trySetTextField(
-        form,
-        'form1[0].#subform[50].TextField2[32]',
-        `Block 18 continued: ${extraExpenses}`
-      );
+    // === REMARKS (BLOCK 29) ===
+    // The form says to continue here when a block runs out of space.
+    // shortcut: holds 11 lines, about 11 extra legs or 30 extra expenses. Add a page if claims get longer.
+    const remarks: string[] = [];
+    const extraLegs = formData.itinerary.slice(legRows);
+    if (extraLegs.length > 0) {
+      remarks.push(fitRemarks('Block 15 continued:', extraLegs.map(describeLeg)));
     }
-  } catch (e) {
-    console.warn('Error filling DD 1351-2:', e);
-  }
+    const extraExpenses = outOfPocket.slice(expenseRows);
+    if (extraExpenses.length > 0) {
+      const entries = extraExpenses.map((exp) =>
+        [exp.date.replaceAll('-', ''), exp.description, `$${exp.amount.toFixed(2)}`]
+          .filter(Boolean)
+          .join(' ')
+      );
+      remarks.push(fitRemarks('Block 18 continued:', entries));
+    }
+    if (remarks.length > 0) {
+      setTextField(form, 'form1[0].#subform[50].TextField2[32]', remarks.join('\n'));
+    }
 
-  return await pdfDoc.save();
+    return await pdfDoc.save();
+  } catch (e) {
+    throw toFormFillError('DD 1351-2', e);
+  }
 }
 
 // ============================================
@@ -379,32 +365,32 @@ export async function generateCompTimePDF(
     // === HEADER INFO ===
     const fullName =
       `${formData.traveler.firstName} ${formData.traveler.middleInitial} ${formData.traveler.lastName}`.trim();
-    trySetTextField(form, 'Full_Name_1', fullName);
-    trySetTextField(form, 'Text_1', formData.traveler.position);
-    trySetTextField(form, 'Number_1', formData.traveler.dodId);
+    setTextField(form, 'Full_Name_1', fullName);
+    setTextField(form, 'Text_1', formData.traveler.position);
+    setTextField(form, 'Number_1', formData.traveler.dodId);
 
     // Date submitted (today)
     const today = new Date();
     const dateStr = `${
       today.getMonth() + 1
     }/${today.getDate()}/${today.getFullYear()}`;
-    trySetTextField(form, 'Date_1', dateStr);
+    setTextField(form, 'Date_1', dateStr);
 
   // TDY Location - find first TDY station or final destination leg
 const tdyLeg = formData.itinerary.find(
   (l) => l.reason === 'TDY_STATION' || l.reason === 'FINAL_DESTINATION'
 );
 if (tdyLeg) {
-  trySetTextField(form, 'Text_2', tdyLeg.to.details || tdyLeg.to.type);
+  setTextField(form, 'Text_2', tdyLeg.to.details || tdyLeg.to.type);
 }
 
     // Purpose
     const purpose =
       formData.purpose === 'Other' ? formData.customPurpose : formData.purpose;
-    trySetTextField(form, 'Text_3', purpose || '');
+    setTextField(form, 'Text_3', purpose || '');
 
     // Work schedule
-    trySetTextField(
+    setTextField(
       form,
       'Text_4',
       formData.traveler.workSchedule || '0800-1630'
@@ -412,10 +398,10 @@ if (tdyLeg) {
 
     // Travel orders
     if (formData.travelOrdersIssued) {
-      tryCheckBox(form, 'Checkbox_1', true);
-      trySetTextField(form, 'Text_5', formData.authorizationNumber);
+      setCheckBox(form, 'Checkbox_1', true);
+      setTextField(form, 'Text_5', formData.authorizationNumber);
     } else {
-      tryCheckBox(form, 'Checkbox_2', true);
+      setCheckBox(form, 'Checkbox_2', true);
     }
 
     // === ITINERARY ROWS ===
@@ -531,7 +517,7 @@ if (tdyLeg) {
       if (depDateTime) {
         const dep = new Date(depDateTime);
         const depStr = formatDateTime(dep);
-        trySetTextField(form, localDateTimeFields[index], depStr);
+        setTextField(form, localDateTimeFields[index], depStr);
       }
 
       // Format arrival datetime
@@ -539,7 +525,7 @@ if (tdyLeg) {
       if (arrDateTime) {
         const arr = new Date(arrDateTime);
         const arrStr = formatDateTime(arr);
-        trySetTextField(form, arrivalDateTimeFields[index], arrStr);
+        setTextField(form, arrivalDateTimeFields[index], arrStr);
       }
 
       // Activity description (from -> to)
@@ -547,30 +533,30 @@ if (tdyLeg) {
       const toStr = leg.to.details || leg.to.type;
       const flightInfo = leg.flightInfo ? ` (${leg.flightInfo})` : '';
       const activity = `${fromStr} to ${toStr}${flightInfo}`;
-      trySetTextField(form, activityFields[index], activity);
+      setTextField(form, activityFields[index], activity);
 
       // Numerical fields
-      trySetTextField(
+      setTextField(
         form,
         actualTravelFields[index],
         formatDecimalHours(calc.actualTravelTime)
       );
-      trySetTextField(
+      setTextField(
         form,
         dutyHoursFields[index],
         formatDecimalHours(calc.dutyHours)
       );
-      trySetTextField(
+      setTextField(
         form,
         nonDutyHoursFields[index],
         formatDecimalHours(calc.nonDutyHours)
       );
-      trySetTextField(
+      setTextField(
         form,
         nonCreditableFields[index],
         formatDecimalHours(calc.nonCreditableTime)
       );
-      trySetTextField(
+      setTextField(
         form,
         compTimeFields[index],
         formatDecimalHours(calc.compTimeRequested)
@@ -578,27 +564,27 @@ if (tdyLeg) {
     });
 
     // === TOTALS ===
-    trySetTextField(
+    setTextField(
       form,
       'Number_47',
       formatDecimalHours(totals.actualTravelTime)
     );
-    trySetTextField(
+    setTextField(
       form,
       'Number_62',
       formatDecimalHours(totals.compTimeRequested)
     );
 
     // Signature fields
-    trySetTextField(form, 'Full_Name_2', fullName);
-    trySetTextField(form, 'Date_2', dateStr);
+    setTextField(form, 'Full_Name_2', fullName);
+    setTextField(form, 'Date_2', dateStr);
     // The blank form comes with an old date in the approving official's box
-    trySetTextField(form, 'Date_3', '');
-  } catch (e) {
-    console.warn('Error filling Comp Time form:', e);
-  }
+    setTextField(form, 'Date_3', '');
 
-  return await pdfDoc.save();
+    return await pdfDoc.save();
+  } catch (e) {
+    throw toFormFillError('comp time form', e);
+  }
 }
 
 // ============================================
@@ -619,44 +605,75 @@ function formatDateTime(date: Date): string {
   return `${month}/${day} ${hour12}:${minutes}${ampm}`;
 }
 
+/** Turn a YYYY-MM-DD date into the MM/DD used on the voucher */
+function formatMonthDay(date: string): string {
+  return date.slice(5).replace('-', '/');
+}
+
+function formatPlace(place: Location): string {
+  return place.type === 'HOR' ? `HOR - ${place.details}` : place.details || place.type;
+}
+
+/** One leg as text, in the order of the columns in block 15 */
+function describeLeg(leg: ItineraryLeg): string {
+  const departure = `${formatMonthDay(leg.departureDate)} DEP ${formatPlace(leg.from)} ${getTransportModeCode(leg.transport.type)}`;
+  const arrival = `${formatMonthDay(leg.arrivalDate)} ARR ${formatPlace(leg.to)} ${getStopReasonCode(leg.reason)}`;
+  const lodging =
+    leg.hadExtendedDelay && leg.delayHotelCost && `lodging $${leg.delayHotelCost.toFixed(2)}`;
+  const miles = leg.transport.miles && `${leg.transport.miles} miles`;
+  return [departure.trim(), arrival.trim(), lodging, miles].filter(Boolean).join(', ');
+}
+
 /**
- * Safely try to set a text field
+ * Start a new line between entries. If pdf-lib wraps the text instead, it can cut
+ * off the last letter of a line. 90 characters fit even in capitals.
  */
-function trySetTextField(
+function fitRemarks(title: string, entries: string[]): string {
+  return entries.reduce((text, entry) => {
+    const line = text.slice(text.lastIndexOf('\n') + 1);
+    return `${text}${line.length + entry.length < 90 ? ' ' : '\n'}${entry};`;
+  }, title);
+}
+
+function setTextField(
   form: ReturnType<typeof PDFDocument.prototype.getForm>,
   fieldName: string,
   value: string,
   fontSize?: number
 ): void {
-  try {
-    const field = form.getTextField(fieldName);
-    if (fontSize) {
-      field.setFontSize(fontSize);
-    }
-    field.setText(value);
-  } catch (e) {
-    console.warn(`Could not set field ${fieldName}:`, e);
+  const field = form.getTextField(fieldName);
+  if (fontSize) {
+    field.setFontSize(fontSize);
   }
+  field.setText(value);
 }
 
-/**
- * Safely try to check a checkbox
- */
-function tryCheckBox(
+function setCheckBox(
   form: ReturnType<typeof PDFDocument.prototype.getForm>,
   fieldName: string,
   checked: boolean
 ): void {
-  try {
-    const field = form.getCheckBox(fieldName);
-    if (checked) {
-      field.check();
-    } else {
-      field.uncheck();
-    }
-  } catch (e) {
-    console.warn(`Could not set checkbox ${fieldName}:`, e);
+  const field = form.getCheckBox(fieldName);
+  if (checked) {
+    field.check();
+  } else {
+    field.uncheck();
   }
+}
+
+/**
+ * A partly blank form could be submitted by mistake, so any failure stops the download.
+ */
+function toFormFillError(formName: string, cause: unknown): FormFillError {
+  // The form's font only has Western European letters, so it can't print a name like Nguyễn
+  const badCharacter =
+    cause instanceof Error ? cause.message.match(/cannot encode "(.+?)"/)?.[1] : undefined;
+  return new FormFillError(
+    badCharacter
+      ? `The ${formName} can't print the character "${badCharacter}". Replace it in your entries, then try again.`
+      : `Something went wrong while filling in the ${formName}, so nothing was downloaded. Please try again.`,
+    { cause }
+  );
 }
 
 // ============================================
@@ -669,22 +686,17 @@ function tryCheckBox(
 export async function generateAndDownloadPDFs(
   formData: TravelClaimForm
 ): Promise<void> {
-  try {
-    // Generate DD 1351-2
-    const dd1351Bytes = await generateDD1351PDF(formData);
-    const lastName = formData.traveler.lastName || 'Traveler';
-    downloadPDF(dd1351Bytes, `DD1351-2_${lastName}_${getDateString()}.pdf`);
+  // Fill in both before downloading either, so a failure never leaves half a claim
+  const dd1351Bytes = await generateDD1351PDF(formData);
+  const compTimeBytes = await generateCompTimePDF(formData);
 
-    // Small delay between downloads
-    await new Promise((resolve) => setTimeout(resolve, 500));
+  const lastName = formData.traveler.lastName || 'Traveler';
+  downloadPDF(dd1351Bytes, `DD1351-2_${lastName}_${getDateString()}.pdf`);
 
-    // Generate Comp Time form
-    const compTimeBytes = await generateCompTimePDF(formData);
-    downloadPDF(compTimeBytes, `CompTime_${lastName}_${getDateString()}.pdf`);
-  } catch (e) {
-    console.error('Error generating PDFs:', e);
-    throw e;
-  }
+  // Small delay between downloads
+  await new Promise((resolve) => setTimeout(resolve, 500));
+
+  downloadPDF(compTimeBytes, `CompTime_${lastName}_${getDateString()}.pdf`);
 }
 
 export async function generateTravelClaimPackage(

@@ -70,7 +70,7 @@ import {
 } from './comp-time-utils';
 import { calculateGtccTotal, getClaimExpenses, getItineraryExpenses } from './expense-utils';
 
-import { generateAndDownloadPDFs, generateTravelClaimPackage } from './pdf-generator';
+import { FormFillError, generateAndDownloadPDFs, generateTravelClaimPackage } from './pdf-generator';
 import { parseISO } from 'date-fns';
 import { createPayClient } from '@/lib/supabase/pay-client';
 import { createClient } from '@/lib/supabase/client';
@@ -907,7 +907,9 @@ export default function TravelClaimGenerator() {
       await generateAndDownloadPDFs(formData);
     } catch (e) {
       console.error('Error generating PDFs:', e);
-      setError('Failed to generate PDFs. Please try again.');
+      setError(
+        e instanceof FormFillError ? e.message : 'Failed to generate PDFs. Please try again.'
+      );
     } finally {
       setIsGenerating(false);
     }
@@ -2156,7 +2158,8 @@ export default function TravelClaimGenerator() {
                           updateLeg(leg.id, {
                             transport: {
                               ...leg.transport,
-                              miles: parseInt(v) || 0,
+                              // The voucher's box holds 4 digits
+                              miles: parseInt(v.slice(0, 4)) || 0,
                             },
                           })
                         }
