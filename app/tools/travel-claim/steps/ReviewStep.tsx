@@ -139,7 +139,7 @@ export function ReviewStep({
                     {index + 1}
                   </span>
                   <div>
-                    <div className="flex items-center gap-2 font-medium text-gray-900">
+                    <div className="flex flex-wrap items-center gap-2 font-medium text-gray-900">
                       {getLocationIcon(leg.from.type)}
                       <span>
                         {leg.from.details || getLocationLabel(leg.from.type)}

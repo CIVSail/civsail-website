@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { extractTextFromPdf } from '@/lib/ocr/pdf-text';
-import { parseItineraryFromOcrText } from './itinerary-parser';
+import { parseItineraryFromOcrText, UPLOADED_LEG_ID_PREFIX } from './itinerary-parser';
 import { parseReceiptText } from './receipt-parser';
-import { ReceiptItem } from './types';
+import { ItineraryLeg, ReceiptItem } from './types';
 import type { ClaimStepProps } from './wizard-ui';
 
 /**
@@ -28,16 +28,6 @@ export function useClaimUploads({
     itinerary: null,
     receipts: null,
   } as Record<'orders' | 'itinerary' | 'receipts', string | null>);
-  // File names shown next to each upload box (null until a file is chosen).
-  // Receipts are listed from formData.receipts, so each one can be removed.
-  const [uploadFiles, setUploadFiles] = useState<{
-    orders: string | null;
-    itinerary: string | null;
-  }>({
-    orders: null,
-    itinerary: null,
-  });
-
   const isBusy = Object.values(uploadStatus).some(
     (status) => status === 'uploading' || status === 'extracting'
   );
@@ -162,22 +152,14 @@ export function useClaimUploads({
     }
   };
 
-  const handleOrdersUpload = async (file: File | null) => {
+  const handleOrdersUpload = async ([file]: File[]) => {
     if (!file) return;
     updateUploadStatus('orders', 'uploading', null);
-    setUploadFiles((prev) => ({ ...prev, orders: file.name }));
     try {
       updateUploadStatus('orders', 'extracting');
       const pdfText = await extractTextFromPdf(Buffer.from(await file.arrayBuffer()));
-      const trimmedPdfText = pdfText.trim();
-      if (trimmedPdfText) {
-        applyOrdersExtraction(trimmedPdfText);
-        updateUploadStatus('orders', 'ready');
-        return;
-      }
-
-      const result = await extractAllOcrText(file);
-      applyOrdersExtraction(result.text);
+      applyOrdersExtraction(pdfText.trim() || (await extractAllOcrText(file)).text);
+      setFormData((prev) => ({ ...prev, ordersFileName: file.name }));
       updateUploadStatus('orders', 'ready');
     } catch (err) {
       // Orders hold names, DoD IDs and travel plans, so log only the error type.
@@ -192,22 +174,20 @@ export function useClaimUploads({
     }
   };
 
-  const handleItineraryUpload = async (file: File | null) => {
+  const handleItineraryUpload = async ([file]: File[]) => {
     if (!file) return;
     updateUploadStatus('itinerary', 'uploading', null);
-    setUploadFiles((prev) => ({ ...prev, itinerary: file.name }));
 
     try {
       updateUploadStatus('itinerary', 'extracting');
       const result = await extractAllOcrText(file);
       const parsed = parseItineraryFromOcrText(result.text, 0);
 
-      if (parsed.legs.length > 0) {
-        setFormData((prev) => ({
-          ...prev,
-          itinerary: parsed.legs,
-        }));
-      }
+      setFormData((prev) => ({
+        ...prev,
+        itinerary: parsed.legs.length > 0 ? parsed.legs : prev.itinerary,
+        itineraryFileName: file.name,
+      }));
 
       updateUploadStatus('itinerary', 'ready');
     } catch (err) {
@@ -221,19 +201,43 @@ export function useClaimUploads({
     }
   };
 
-  const handleReceiptFilesUpload = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
+  const removeOrders = () => {
+    setFormData((prev) => ({ ...prev, ordersFileName: undefined }));
+    updateUploadStatus(
+      'orders',
+      'idle',
+      'File removed. The details it filled in are still on the Trip Info step, so check them there.'
+    );
+  };
+
+  const removeItinerary = () => {
+    const isFromFile = (leg: ItineraryLeg) => leg.id.startsWith(UPLOADED_LEG_ID_PREFIX);
+    if (
+      formData.itinerary.some(isFromFile) &&
+      !confirm('Remove this file and the legs it added, with any changes you made to them?')
+    ) {
+      return;
+    }
+    setFormData((prev) => ({
+      ...prev,
+      itinerary: prev.itinerary.filter((leg) => !isFromFile(leg)),
+      itineraryFileName: undefined,
+    }));
+    updateUploadStatus('itinerary', 'idle', null);
+  };
+
+  const handleReceiptFilesUpload = async (files: File[]) => {
+    if (files.length === 0) return;
     updateUploadStatus('receipts', 'uploading', null);
     try {
       updateUploadStatus('receipts', 'extracting');
       const parsedReceipts: ReceiptItem[] = [];
-      const fileArray = Array.from(files);
       const now = Date.now();
 
       const existingReceipts = formData.receipts ?? [];
       const itinerarySnapshot = formData.itinerary;
 
-      for (const [index, file] of fileArray.entries()) {
+      for (const [index, file] of files.entries()) {
         const result = await extractAllOcrText(file);
         const parsed = parseReceiptText(result.text, index, result.confidence / 100);
         const receiptId = `receipt-${now}-${index}`;
@@ -292,11 +296,12 @@ export function useClaimUploads({
   return {
     uploadStatus,
     uploadErrors,
-    uploadFiles,
     isBusy,
     updateUploadStatus,
     handleOrdersUpload,
     handleItineraryUpload,
     handleReceiptFilesUpload,
+    removeOrders,
+    removeItinerary,
   };
 }

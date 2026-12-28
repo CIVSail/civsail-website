@@ -116,6 +116,8 @@ const FormSchema = z.object({
     })
   ),
   receipts: z.array(ReceiptSchema).optional(),
+  ordersFileName: z.string().optional(),
+  itineraryFileName: z.string().optional(),
 }) satisfies z.ZodType<TravelClaimForm>;
 
 const StepSchema = z.enum(['intake', 'overview', 'itinerary', 'expenses', 'comptime', 'review']);

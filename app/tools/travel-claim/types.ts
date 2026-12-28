@@ -212,6 +212,9 @@ export interface TravelClaimForm {
   additionalExpenses: AdditionalExpense[];
   /** Uploaded receipts (assigned per leg) */
   receipts?: ReceiptItem[];
+  /** Names of the uploaded orders and itinerary, so a resumed draft still lists them */
+  ordersFileName?: string;
+  itineraryFileName?: string;
   /** Comp time calculations (computed) */
   compTimeCalculations?: CompTimeCalculation[];
   /** Total GTCC amount for split disbursement */
