@@ -1,11 +1,15 @@
 /**
- * Keeps an unfinished travel claim in the user's browser, so a reload or a closed tab
- * doesn't lose it. Uploaded documents and the DoD ID are never saved.
+ * Saves an unfinished travel claim in the user's browser and, when they are signed in, in their
+ * account. Uploaded documents and the DoD ID are never saved.
  *
- * shortcut: one draft per browser, and two open tabs overwrite each other. Upgrade when
- * drafts are saved to accounts.
+ * savedAt also identifies a version of the draft, so a device can tell whether the draft in the
+ * account is one it saved itself or a newer one from another device.
+ *
+ * shortcut: one draft per person, and guests with two open tabs overwrite their own draft.
+ * Upgrade if people need several claims in progress.
  */
 
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import {
   LOCATION_OPTIONS,
@@ -15,6 +19,8 @@ import {
 } from './types';
 
 const DRAFT_KEY = 'travel_claim_draft';
+/** Postgres error code for breaking a unique index */
+const UNIQUE_VIOLATION = '23505';
 
 /** One of a dropdown's values. Allows '', which is what "Select..." gives. */
 const choice = <T extends string>(options: readonly { value: T }[]) =>
@@ -124,19 +130,32 @@ const DraftSchema = z.object({
 
 export type ClaimDraft = z.infer<typeof DraftSchema>;
 
+const BrowserDraftSchema = DraftSchema.extend({
+  /** savedAt of each version this browser may have put in the account */
+  accountVersions: z.array(z.string()).default([]),
+});
+
+export type BrowserDraft = z.infer<typeof BrowserDraftSchema>;
+
+/** Dates the draft and takes out what must not be saved. */
+export function createDraft(answers: Omit<ClaimDraft, 'savedAt'>): ClaimDraft {
+  const { formData } = answers;
+  return {
+    ...answers,
+    savedAt: new Date().toISOString(),
+    // Crews share computers, and anyone who uses this browser can read the draft
+    formData: { ...formData, traveler: { ...formData.traveler, dodId: '' } },
+  };
+}
+
+// ============================================
+// IN THE BROWSER
+// ============================================
+
 /** Returns false when the browser won't save it, such as when its storage is full or blocked. */
-export function saveDraft(draft: Omit<ClaimDraft, 'savedAt'>): boolean {
-  const { formData } = draft;
+export function saveBrowserDraft(draft: ClaimDraft, accountVersions: string[]): boolean {
   try {
-    localStorage.setItem(
-      DRAFT_KEY,
-      JSON.stringify({
-        ...draft,
-        savedAt: new Date().toISOString(),
-        // Crews share computers, and anyone who uses this browser can read the draft
-        formData: { ...formData, traveler: { ...formData.traveler, dodId: '' } },
-      })
-    );
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, accountVersions }));
     return true;
   } catch {
     return false;
@@ -144,20 +163,97 @@ export function saveDraft(draft: Omit<ClaimDraft, 'savedAt'>): boolean {
 }
 
 /** Returns null when there is no draft. Throws when there is one that can't be read. */
-export function loadDraft(): ClaimDraft | null {
+export function loadBrowserDraft(): BrowserDraft | null {
   let saved: string | null;
   try {
     saved = localStorage.getItem(DRAFT_KEY);
   } catch {
     return null; // The browser blocks storage, so there can't be a draft
   }
-  return saved ? DraftSchema.parse(JSON.parse(saved)) : null;
+  return saved ? BrowserDraftSchema.parse(JSON.parse(saved)) : null;
 }
 
-export function deleteDraft(): void {
+export function deleteBrowserDraft(): void {
   try {
     localStorage.removeItem(DRAFT_KEY);
   } catch {
     // The browser blocks storage, so there is nothing to delete
   }
+}
+
+// ============================================
+// IN THE ACCOUNT
+// ============================================
+
+// Ship WiFi can leave a request hanging, so give up and keep the copy in the browser
+const requestTimeout = () => AbortSignal.timeout(10_000);
+
+/** Returns null when there is no draft, or 'unreadable' when there is one that can't be read. */
+export async function loadAccountDraft(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<ClaimDraft | 'unreadable' | null> {
+  const { data, error } = await supabase
+    .from('travel_claims')
+    .select('form_data')
+    .eq('user_id', userId)
+    .eq('status', 'draft')
+    .abortSignal(requestTimeout())
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const parsed = DraftSchema.safeParse(data.form_data);
+  return parsed.success ? parsed.data : 'unreadable';
+}
+
+/**
+ * Replaces the account's draft if it is one of knownVersions, or adds one if there is none.
+ * Returns 'conflict' when another device saved a different draft, which is left alone.
+ */
+export async function saveAccountDraft(
+  supabase: SupabaseClient,
+  userId: string,
+  draft: ClaimDraft,
+  knownVersions: string[]
+): Promise<'saved' | 'conflict'> {
+  const updated = await supabase
+    .from('travel_claims')
+    .update({ form_data: draft })
+    .eq('user_id', userId)
+    .eq('status', 'draft')
+    .in('form_data->>savedAt', knownVersions)
+    .select('id')
+    .abortSignal(requestTimeout());
+  if (updated.error) throw updated.error;
+  if (updated.data.length > 0) return 'saved';
+
+  const { error } = await supabase
+    .from('travel_claims')
+    .insert({ user_id: userId, form_data: draft })
+    .abortSignal(requestTimeout());
+  // The database allows one draft per user, so this one belongs to another device
+  if (error?.code === UNIQUE_VIOLATION) return 'conflict';
+  if (error) throw error;
+  return 'saved';
+}
+
+/** Deletes the account's draft. With knownVersions, leaves a draft from another device alone. */
+export async function deleteAccountDraft(
+  supabase: SupabaseClient,
+  userId: string,
+  knownVersions?: string[]
+): Promise<void> {
+  let request = supabase
+    .from('travel_claims')
+    .delete()
+    .eq('user_id', userId)
+    .eq('status', 'draft');
+  if (knownVersions) request = request.in('form_data->>savedAt', knownVersions);
+  const { error } = await request.abortSignal(requestTimeout());
+  if (error) throw error;
+}
+
+/** True when the browser's draft has everything in the account's draft, plus later changes. */
+export function continuesAccountDraft(browser: BrowserDraft, account: ClaimDraft): boolean {
+  return [browser.savedAt, ...browser.accountVersions].includes(account.savedAt);
 }

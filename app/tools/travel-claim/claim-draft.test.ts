@@ -4,7 +4,14 @@
 
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { deleteDraft, loadDraft, saveDraft, type ClaimDraft } from './claim-draft';
+import {
+  continuesAccountDraft,
+  createDraft,
+  deleteBrowserDraft,
+  loadBrowserDraft,
+  saveBrowserDraft,
+  type ClaimDraft,
+} from './claim-draft';
 import type { AdditionalExpense, ItineraryLeg, ReceiptItem, TransportDetails } from './types';
 
 let stored = new Map<string, string>();
@@ -112,9 +119,13 @@ const draft: Omit<ClaimDraft, 'savedAt'> = {
   },
 };
 
+const saveDraft = (answers: typeof draft, accountVersions: string[] = []) =>
+  saveBrowserDraft(createDraft(answers), accountVersions);
+
 test('a draft comes back exactly as it was saved', () => {
   assert.equal(saveDraft(draft), true);
-  const { savedAt, ...loaded } = loadDraft()!;
+  const { savedAt, accountVersions, ...loaded } = loadBrowserDraft()!;
+  assert.deepEqual(accountVersions, []);
   assert.deepEqual(loaded, draft);
   assert.ok(Date.now() - Date.parse(savedAt) < 5000);
 });
@@ -138,7 +149,7 @@ test('a draft with dropdowns left on "Select..." still loads', () => {
   const { formData } = draft;
   const traveler = { ...formData.traveler, grade: NaN };
   saveDraft({ ...draft, formData: { ...formData, traveler, itinerary: [blankLeg] } });
-  assert.deepEqual(loadDraft()!.formData, { ...formData, traveler, itinerary: [blankLeg] });
+  assert.deepEqual(loadBrowserDraft()!.formData, { ...formData, traveler, itinerary: [blankLeg] });
 });
 
 test('a damaged draft is reported instead of opened', () => {
@@ -146,15 +157,15 @@ test('a damaged draft is reported instead of opened', () => {
     saveDraft(draft);
     const [key, value] = [...stored][0];
     stored.set(key, damaged === 'WRONG' ? value.replace('"LAYOVER"', '"NOT_A_REASON"') : damaged);
-    assert.throws(loadDraft);
+    assert.throws(loadBrowserDraft);
   }
 });
 
 test('a deleted draft is gone', () => {
   saveDraft(draft);
-  deleteDraft();
+  deleteBrowserDraft();
   assert.equal(stored.size, 0);
-  assert.equal(loadDraft(), null);
+  assert.equal(loadBrowserDraft(), null);
 });
 
 test('blocked or full storage does not break the page', () => {
@@ -163,6 +174,20 @@ test('blocked or full storage does not break the page', () => {
   };
   useStorage({ getItem: refuse, setItem: refuse, removeItem: refuse });
   assert.equal(saveDraft(draft), false);
-  assert.equal(loadDraft(), null);
-  assert.doesNotThrow(deleteDraft);
+  assert.equal(loadBrowserDraft(), null);
+  assert.doesNotThrow(deleteBrowserDraft);
+});
+
+test('unsent changes continue the account draft, and a draft from another device does not', () => {
+  saveDraft(draft, ['2026-12-28T10:00:00.000Z', '2026-12-28T10:05:00.000Z']);
+  const browser = loadBrowserDraft()!;
+  const account = createDraft(draft);
+  const savedByThisBrowser = ['2026-12-28T10:00:00.000Z', '2026-12-28T10:05:00.000Z', browser.savedAt];
+  for (const savedAt of savedByThisBrowser) {
+    assert.equal(continuesAccountDraft(browser, { ...account, savedAt }), true);
+  }
+  assert.equal(
+    continuesAccountDraft(browser, { ...account, savedAt: '2026-12-28T10:07:00.000Z' }),
+    false
+  );
 });
