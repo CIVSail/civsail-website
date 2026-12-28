@@ -11,25 +11,76 @@
  * ideally with their Coast Guard credentials already populating by the time
  * they first see it.
  *
+ * Progress is saved as the user goes: answers are written to their own profile
+ * row (without onboarding_completed_at), so someone who closes the tab or loses
+ * ship WiFi halfway through picks up where they left off, on any device.
+ * The dashboard stays locked until the final submit sets onboarding_completed_at.
+ *
  * Access: Authenticated users with no completed profile only.
  * The middleware redirects users who have already onboarded to /dashboard,
  * and unauthenticated users to /login.
  */
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { createClient } from '@/lib/supabase/client';
 import ScreenA, { type ScreenAData } from '@/components/onboarding/ScreenA';
 import ScreenB, { type ScreenBData } from '@/components/onboarding/ScreenB';
+import {
+  SECTORS_WITH_DEPARTMENT,
+  type Sector,
+} from '@/lib/constants/sectors';
 
 type Screen = 'A' | 'B';
+
+/** How long to wait after the last change before saving a draft. */
+const AUTOSAVE_DELAY_MS = 800;
+
+/**
+ * Screen A is complete when it would pass its own validation, so a returning
+ * user can skip straight to Screen B.
+ */
+function isScreenAComplete(a: ScreenAData): boolean {
+  const needsDepartment = SECTORS_WITH_DEPARTMENT.includes(a.sector as Sector);
+  return Boolean(
+    a.first_name.trim() &&
+      a.last_name.trim() &&
+      a.sector &&
+      (!needsDepartment || a.department)
+  );
+}
+
+/**
+ * The profile fields for an unfinished setup. Deliberately leaves out
+ * onboarding_completed_at and nmc_verification_status: saving a draft must
+ * never unlock the dashboard or start an NMC lookup.
+ */
+function buildDraft(a: ScreenAData, b: ScreenBData) {
+  return {
+    first_name: a.first_name.trim() || null,
+    last_name: a.last_name.trim() || null,
+    sector: a.sector || null,
+    department: a.department || null,
+    contracting_company: a.contracting_company.trim() || null,
+    has_mmc: b.has_mmc,
+    ref_number: b.has_mmc ? b.ref_number.trim() || null : null,
+    career_track: b.career_track || null,
+  };
+}
 
 export default function OnboardingPage() {
   const [currentScreen, setCurrentScreen] = useState<Screen>('A');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // True until saved answers (if any) have been loaded
+  const [restoring, setRestoring] = useState(true);
+  // True when the user had saved answers from an earlier visit
+  const [resumed, setResumed] = useState(false);
+  const [user, setUser] = useState<{ id: string; email?: string } | null>(
+    null
+  );
 
   const router = useRouter();
   const supabase = createClient();
@@ -49,6 +100,84 @@ export default function OnboardingPage() {
     ref_number: '',
     career_track: '',
   });
+
+  // Load any answers saved on an earlier visit
+  useEffect(() => {
+    let cancelled = false;
+
+    async function restoreProgress() {
+      const {
+        data: { user: authUser },
+      } = await supabase.auth.getUser();
+      if (cancelled) return;
+      if (!authUser) {
+        router.push('/login');
+        return;
+      }
+      setUser({ id: authUser.id, email: authUser.email });
+
+      const { data: saved, error: loadError } = await supabase
+        .from('profiles')
+        .select(
+          'first_name, last_name, sector, department, contracting_company, has_mmc, ref_number, career_track'
+        )
+        .eq('user_id', authUser.id)
+        .maybeSingle();
+      if (cancelled) return;
+
+      if (loadError) {
+        // Non-fatal: the user just starts with a blank form
+        console.error('[Onboarding] Could not load saved progress:', loadError.message);
+      } else if (saved) {
+        const a: ScreenAData = {
+          first_name: saved.first_name ?? '',
+          last_name: saved.last_name ?? '',
+          sector: saved.sector ?? '',
+          department: saved.department ?? '',
+          contracting_company: saved.contracting_company ?? '',
+        };
+        setScreenAData(a);
+        setScreenBData({
+          has_mmc: saved.has_mmc ?? true,
+          ref_number: saved.ref_number ?? '',
+          career_track: saved.career_track ?? '',
+        });
+        if (a.first_name || a.last_name || a.sector) setResumed(true);
+        if (isScreenAComplete(a)) setCurrentScreen('B');
+      }
+      setRestoring(false);
+    }
+
+    restoreProgress();
+    return () => {
+      cancelled = true;
+    };
+    // Runs once on first load
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Save answers shortly after each change, so nothing is lost if the user leaves
+  useEffect(() => {
+    if (restoring || !user) return;
+
+    const timer = setTimeout(async () => {
+      const { error: saveError } = await supabase.from('profiles').upsert(
+        {
+          user_id: user.id,
+          email: user.email,
+          ...buildDraft(screenAData, screenBData),
+        },
+        { onConflict: 'user_id' }
+      );
+      if (saveError) {
+        // Non-fatal: the final submit saves everything again
+        console.error('[Onboarding] Draft save failed:', saveError.message);
+      }
+    }, AUTOSAVE_DELAY_MS);
+
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screenAData, screenBData, restoring, user]);
 
   async function handleSubmit() {
     setLoading(true);
@@ -153,6 +282,9 @@ export default function OnboardingPage() {
           <p className="text-gray-500 mt-1 text-sm">
             Let&apos;s get you set up. This takes about 2 minutes.
           </p>
+          <p className="text-gray-400 mt-1 text-xs">
+            Your answers save as you go, so you can finish later.
+          </p>
         </div>
 
         {/* Step indicator */}
@@ -181,9 +313,23 @@ export default function OnboardingPage() {
           ))}
         </div>
 
+        {/* Shown when the user is returning to an unfinished setup */}
+        {resumed && !restoring && (
+          <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+            Welcome back. We saved your answers, so you can pick up where you
+            left off.
+          </div>
+        )}
+
         {/* Screen card */}
         <div className="bg-white rounded-2xl shadow-lg p-8">
-          {currentScreen === 'A' && (
+          {restoring && (
+            <p className="text-center text-sm text-gray-500" role="status">
+              Loading your progress…
+            </p>
+          )}
+
+          {!restoring && currentScreen === 'A' && (
             <ScreenA
               data={screenAData}
               onChange={setScreenAData}
@@ -195,7 +341,7 @@ export default function OnboardingPage() {
             />
           )}
 
-          {currentScreen === 'B' && (
+          {!restoring && currentScreen === 'B' && (
             <ScreenB
               data={screenBData}
               onChange={setScreenBData}
