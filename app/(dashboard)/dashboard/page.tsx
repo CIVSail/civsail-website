@@ -9,6 +9,7 @@ import type { Profile } from '@/types/database';
 import { calculateExpiration } from '@/lib/utils/dates';
 import CredentialsTab from '@/components/dashboard/CredentialsTab';
 import WelcomeBanner from '@/components/dashboard/WelcomeBanner';
+import UrgentItems from '@/components/dashboard/UrgentItems';
 import NmcStatusIndicator from '@/components/dashboard/NmcStatusIndicator';
 import SeaServiceEntryModal from '@/components/dashboard/SeaServiceEntryModal';
 import PDFRejectionModal from '@/components/dashboard/PDFRejectionModal';
@@ -524,6 +525,19 @@ export default function DashboardPage() {
             firstName={profile.first_name}
             sector={profile.sector}
           />
+          {/* Expired or soon-expiring items — shown on every tab */}
+          <UrgentItems
+            profile={profile}
+            onReview={() => {
+              setActiveTab('info');
+              // Wait for the Personal Info tab to render, then jump to the dates
+              setTimeout(() => {
+                document
+                  .getElementById('credential-expirations')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }, 0);
+            }}
+          />
           {/* Personal Info Tab */}
           {activeTab === 'info' && (
             <div className="space-y-6">
@@ -727,7 +741,10 @@ export default function DashboardPage() {
               />
 
               {/* Credential Expirations */}
-              <div className="bg-white rounded-2xl shadow-lg p-6">
+              <div
+                id="credential-expirations"
+                className="bg-white rounded-2xl shadow-lg p-6 scroll-mt-24"
+              >
                 <h2 className="text-2xl font-semibold mb-6">
                   Credential Expirations
                 </h2>
