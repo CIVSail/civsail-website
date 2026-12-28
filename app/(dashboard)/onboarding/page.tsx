@@ -77,7 +77,8 @@ export default function OnboardingPage() {
         contracting_company: screenAData.contracting_company.trim() || null,
         has_mmc: screenBData.has_mmc,
         ref_number: screenBData.has_mmc ? screenBData.ref_number.trim() : null,
-        career_track: screenBData.has_mmc ? screenBData.career_track : null,
+        // Everyone picks a track, including prospective mariners without an MMC
+        career_track: screenBData.career_track || null,
         // No MMC users get 'not_applicable'; MMC users start as 'not_started' then
         // get set to 'pending' immediately below after the NMC lookup fires
         nmc_verification_status: screenBData.has_mmc

@@ -7,8 +7,8 @@
  *          so we cannot determine someone's intended career from their NMC record alone.
  *          The user's self-declared track resolves this ambiguity.
  *
- * @note "not_sure" means the user HAS an MMC but hasn't decided their path.
- *       A user without any MMC is handled by the has_mmc = false flag, not by this field.
+ * @note "not_sure" means the user hasn't decided their path, with or without an MMC.
+ *       Whether they hold an MMC is tracked separately by the has_mmc flag.
  *
  * @note Career track is mutable. Users can update it from Settings, and the system will
  *       suggest updates when NMC re-verification reveals new endorsements that don't

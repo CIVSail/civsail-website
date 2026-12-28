@@ -8,12 +8,9 @@
  *          an OS/Wiper/Food Handler endorsement doesn't tell us which department
  *          someone intends to pursue, so the user must self-declare.
  *
- * @note The "Not yet" path (has_mmc = false) skips ref_number and career_track entirely
- *       and shows an encouraging message. These users get a full dashboard with empty
- *       states and helpful guidance.
- *
- * @note "Not Sure Yet" career track means the user HAS an MMC but doesn't know their
- *       path. This is different from "Not yet" (no MMC at all).
+ * @note The "Not yet" path (has_mmc = false) skips the reference number but still asks
+ *       for a career track: prospective mariners have a direction too, and "Not Sure
+ *       Yet" is always an option. A credential alone doesn't establish someone's goal.
  */
 'use client';
 
@@ -47,11 +44,12 @@ export default function ScreenB({
 
   function handleChange(field: keyof ScreenBData, value: string | boolean) {
     if (field === 'has_mmc') {
-      // When toggling MMC off, clear those fields
+      // Switching MMC on/off clears the reference number but keeps the
+      // career track, which applies either way.
       onChange({
+        ...data,
         has_mmc: value as boolean,
         ref_number: '',
-        career_track: '',
       });
     } else {
       onChange({ ...data, [field]: value });
@@ -61,13 +59,11 @@ export default function ScreenB({
   function handleSubmit() {
     setTouched({
       ref_number: data.has_mmc,
-      career_track: data.has_mmc,
+      career_track: true,
     });
 
-    if (data.has_mmc) {
-      if (!data.ref_number.trim()) return;
-      if (!data.career_track) return;
-    }
+    if (data.has_mmc && !data.ref_number.trim()) return;
+    if (!data.career_track) return;
 
     onSubmit();
   }
@@ -131,10 +127,9 @@ export default function ScreenB({
         </div>
       )}
 
-      {/* MMC fields — only shown when has_mmc = true */}
+      {/* Reference number — only shown when has_mmc = true */}
       {data.has_mmc && (
         <div className="space-y-5 animate-in fade-in duration-200">
-          {/* Reference Number */}
           <div>
             <label
               htmlFor="ref_number"
@@ -167,32 +162,34 @@ export default function ScreenB({
               </p>
             )}
           </div>
-
-          {/* Career Track */}
-          <div>
-            <label
-              htmlFor="career_track"
-              className="block text-sm font-medium text-gray-700 mb-2"
-            >
-              Career Track <span className="text-red-500">*</span>
-            </label>
-            <CareerTrackSelect
-              value={data.career_track}
-              onChange={(v) => handleChange('career_track', v)}
-            />
-            <p className="text-xs text-gray-500 mt-1">
-              Entry-level credentials (OS, Wiper, Food Handler) apply to all
-              departments. Your career track tells us which path you're on so we
-              can personalize your experience.
-            </p>
-            {touched.career_track && !data.career_track && (
-              <p className="text-xs text-red-500 mt-1">
-                Please select your career track.
-              </p>
-            )}
-          </div>
         </div>
       )}
+
+      {/* Career Track — asked of everyone, with or without an MMC */}
+      <div>
+        <label
+          htmlFor="career_track"
+          className="block text-sm font-medium text-gray-700 mb-2"
+        >
+          {data.has_mmc ? 'Career Track' : 'Which path interests you?'}{' '}
+          <span className="text-red-500">*</span>
+        </label>
+        <CareerTrackSelect
+          id="career_track"
+          value={data.career_track}
+          onChange={(v) => handleChange('career_track', v)}
+        />
+        <p className="text-xs text-gray-500 mt-1">
+          {data.has_mmc
+            ? "Entry-level credentials (OS, Wiper, Food Handler) apply to all departments. Your career track tells us which path you're on so we can personalize your experience."
+            : "Pick the department you'd like to work in, or \"Not Sure Yet\". You can change it anytime."}
+        </p>
+        {touched.career_track && !data.career_track && (
+          <p className="text-xs text-red-500 mt-1">
+            Please select a career track (or &quot;Not Sure Yet&quot;).
+          </p>
+        )}
+      </div>
 
       {/* Navigation */}
       <div className="flex gap-3 pt-2">

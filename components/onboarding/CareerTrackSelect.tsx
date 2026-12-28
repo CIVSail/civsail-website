@@ -6,7 +6,7 @@
  *          Entry-level credentials (OS, Wiper, Food Handler) exist in all departments,
  *          so we need the user to self-declare their intended path.
  *
- * @note This component is used in onboarding Screen B (when has_mmc = true).
+ * @note This component is used in onboarding Screen B (with or without an MMC).
  *       It could also be used in dashboard Settings to allow track changes.
  */
 'use client';
@@ -17,6 +17,8 @@ import {
 } from '@/lib/constants/career-tracks';
 
 interface CareerTrackSelectProps {
+  /** Lets a <label htmlFor> point at this dropdown. */
+  id?: string;
   value: string;
   onChange: (value: CareerTrack) => void;
   disabled?: boolean;
@@ -24,6 +26,7 @@ interface CareerTrackSelectProps {
 }
 
 export default function CareerTrackSelect({
+  id,
   value,
   onChange,
   disabled = false,
@@ -31,6 +34,7 @@ export default function CareerTrackSelect({
 }: CareerTrackSelectProps) {
   return (
     <select
+      id={id}
       value={value}
       onChange={(e) => onChange(e.target.value as CareerTrack)}
       disabled={disabled}
