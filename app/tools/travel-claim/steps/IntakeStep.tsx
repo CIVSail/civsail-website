@@ -1,9 +1,91 @@
 /** Step 1: upload documents or start by hand */
 
+import React from 'react';
 import { Edit3, UploadCloud } from 'lucide-react';
 import { WizardStep } from '../types';
-import { SectionCard, Input, RemoveReceiptButton, ClaimStepProps } from '../wizard-ui';
+import {
+  SectionCard,
+  Input,
+  DropZone,
+  RemoveButton,
+  RemoveReceiptButton,
+  ClaimStepProps,
+} from '../wizard-ui';
 import type { useClaimUploads } from '../use-claim-uploads';
+
+function FileChip({ name, children }: { name: string; children: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1 text-xs bg-white border border-gray-200 rounded-full px-2 py-0.5 text-gray-600">
+      {name}
+      {children}
+    </span>
+  );
+}
+
+/** One upload area: choose or drop files, see how it went, and remove them (children) */
+function UploadBox({
+  title,
+  hint,
+  accept,
+  multiple = false,
+  onFiles,
+  status,
+  error,
+  onRetry,
+  children,
+}: Omit<React.ComponentProps<typeof DropZone>, 'className'> & {
+  title: string;
+  hint: string;
+  status: string;
+  error: string | null;
+  onRetry: () => void;
+}) {
+  const hasFiles = React.Children.toArray(children).length > 0;
+  return (
+    <DropZone
+      accept={accept}
+      multiple={multiple}
+      onFiles={onFiles}
+      className="border border-dashed border-gray-300 rounded-xl p-5 bg-gray-50"
+    >
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-sm font-medium text-gray-900">{title}</p>
+          <p className="text-xs text-gray-500">{hint}. Choose or drop {multiple ? 'files' : 'a file'} here.</p>
+        </div>
+        <label className="inline-flex items-center justify-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium">
+          Upload
+          <input
+            type="file"
+            accept={accept}
+            multiple={multiple}
+            className="sr-only"
+            // Lets a removed or failed file be chosen again
+            onClick={(e) => {
+              e.currentTarget.value = '';
+            }}
+            onChange={(e) => onFiles(Array.from(e.target.files ?? []))}
+          />
+        </label>
+      </div>
+      {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+      {hasFiles && <div className="mt-2 flex flex-wrap gap-2">{children}</div>}
+      {/* A resumed draft has files but hasn't uploaded anything on this visit */}
+      <p className="mt-2 text-xs text-gray-500">
+        Status: {status === 'idle' && hasFiles ? 'ready' : status}
+      </p>
+      {status === 'error' && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-2 text-xs text-blue-600 hover:text-blue-700"
+        >
+          Retry or skip and enter manually
+        </button>
+      )}
+    </DropZone>
+  );
+}
 
 export function IntakeStep({
   formData,
@@ -21,11 +103,12 @@ export function IntakeStep({
   const {
     uploadStatus,
     uploadErrors,
-    uploadFiles,
     updateUploadStatus,
     handleOrdersUpload,
     handleItineraryUpload,
     handleReceiptFilesUpload,
+    removeOrders,
+    removeItinerary,
   } = uploads;
 
   return (
@@ -124,120 +207,55 @@ export function IntakeStep({
               </div>
             </div>
             <div className="grid grid-cols-1 gap-4">
-              <div className="border border-dashed border-gray-300 rounded-xl p-5 bg-gray-50">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-900">Orders (required)</p>
-                    <p className="text-xs text-gray-500">PDF only</p>
-                  </div>
-                  <label className="inline-flex items-center justify-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium">
-                    Upload
-                    <input
-                      type="file"
-                      accept="application/pdf"
-                      className="sr-only"
-                      onChange={(e) => handleOrdersUpload(e.target.files?.[0] || null)}
+              <UploadBox
+                title="Orders (required)"
+                hint="PDF only"
+                accept="application/pdf"
+                onFiles={handleOrdersUpload}
+                status={uploadStatus.orders}
+                error={uploadErrors.orders}
+                onRetry={() => updateUploadStatus('orders', 'idle', null)}
+              >
+                {formData.ordersFileName && (
+                  <FileChip name={formData.ordersFileName}>
+                    <RemoveButton label={`Remove ${formData.ordersFileName}`} onClick={removeOrders} />
+                  </FileChip>
+                )}
+              </UploadBox>
+              <UploadBox
+                title="E-Ticket / Itinerary (required)"
+                hint="PDF, JPG, PNG"
+                accept="application/pdf,image/*"
+                onFiles={handleItineraryUpload}
+                status={uploadStatus.itinerary}
+                error={uploadErrors.itinerary}
+                onRetry={() => updateUploadStatus('itinerary', 'idle', null)}
+              >
+                {formData.itineraryFileName && (
+                  <FileChip name={formData.itineraryFileName}>
+                    <RemoveButton
+                      label={`Remove ${formData.itineraryFileName} and its legs`}
+                      onClick={removeItinerary}
                     />
-                  </label>
-                </div>
-                {uploadErrors.orders && (
-                  <p className="mt-2 text-xs text-red-600">{uploadErrors.orders}</p>
+                  </FileChip>
                 )}
-                {uploadFiles.orders && (
-                  <p className="mt-2 text-xs text-gray-600">Uploaded: {uploadFiles.orders}</p>
-                )}
-                <p className="mt-2 text-xs text-gray-500">Status: {uploadStatus.orders}</p>
-                {uploadStatus.orders === 'error' && (
-                  <button
-                    type="button"
-                    onClick={() => updateUploadStatus('orders', 'idle', null)}
-                    className="mt-2 text-xs text-blue-600 hover:text-blue-700"
-                  >
-                    Retry or skip and enter manually
-                  </button>
-                )}
-              </div>
-              <div className="border border-dashed border-gray-300 rounded-xl p-5 bg-gray-50">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-900">E-Ticket / Itinerary (required)</p>
-                    <p className="text-xs text-gray-500">PDF, JPG, PNG</p>
-                  </div>
-                  <label className="inline-flex items-center justify-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium">
-                    Upload
-                    <input
-                      type="file"
-                      accept="application/pdf,image/*"
-                      className="sr-only"
-                      onChange={(e) => handleItineraryUpload(e.target.files?.[0] || null)}
-                    />
-                  </label>
-                </div>
-                {uploadErrors.itinerary && (
-                  <p className="mt-2 text-xs text-red-600">{uploadErrors.itinerary}</p>
-                )}
-                {uploadFiles.itinerary && (
-                  <p className="mt-2 text-xs text-gray-600">Uploaded: {uploadFiles.itinerary}</p>
-                )}
-                <p className="mt-2 text-xs text-gray-500">Status: {uploadStatus.itinerary}</p>
-                {uploadStatus.itinerary === 'error' && (
-                  <button
-                    type="button"
-                    onClick={() => updateUploadStatus('itinerary', 'idle', null)}
-                    className="mt-2 text-xs text-blue-600 hover:text-blue-700"
-                  >
-                    Retry or skip and enter manually
-                  </button>
-                )}
-              </div>
-              <div className="border border-dashed border-gray-300 rounded-xl p-5 bg-gray-50">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-900">Receipts (optional)</p>
-                    <p className="text-xs text-gray-500">PDF, JPG, PNG, HEIC</p>
-                  </div>
-                  <label className="inline-flex items-center justify-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium">
-                    Upload
-                    <input
-                      type="file"
-                      accept="application/pdf,image/*"
-                      multiple
-                      className="sr-only"
-                      // Lets a removed receipt be chosen again
-                      onClick={(e) => {
-                        e.currentTarget.value = '';
-                      }}
-                      onChange={(e) => handleReceiptFilesUpload(e.target.files)}
-                    />
-                  </label>
-                </div>
-                {uploadErrors.receipts && (
-                  <p className="mt-2 text-xs text-red-600">{uploadErrors.receipts}</p>
-                )}
-                {(formData.receipts ?? []).length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {(formData.receipts ?? []).map((receipt) => (
-                      <span
-                        key={receipt.id}
-                        className="inline-flex items-center gap-1 text-xs bg-white border border-gray-200 rounded-full px-2 py-0.5 text-gray-600"
-                      >
-                        {receipt.fileName}
-                        <RemoveReceiptButton receipt={receipt} formData={formData} setFormData={setFormData} />
-                      </span>
-                    ))}
-                  </div>
-                )}
-                <p className="mt-2 text-xs text-gray-500">Status: {uploadStatus.receipts}</p>
-                {uploadStatus.receipts === 'error' && (
-                  <button
-                    type="button"
-                    onClick={() => updateUploadStatus('receipts', 'idle', null)}
-                    className="mt-2 text-xs text-blue-600 hover:text-blue-700"
-                  >
-                    Retry or skip and enter manually
-                  </button>
-                )}
-              </div>
+              </UploadBox>
+              <UploadBox
+                title="Receipts (optional)"
+                hint="PDF, JPG, PNG, HEIC"
+                accept="application/pdf,image/*"
+                multiple
+                onFiles={handleReceiptFilesUpload}
+                status={uploadStatus.receipts}
+                error={uploadErrors.receipts}
+                onRetry={() => updateUploadStatus('receipts', 'idle', null)}
+              >
+                {formData.receipts?.map((receipt) => (
+                  <FileChip key={receipt.id} name={receipt.fileName}>
+                    <RemoveReceiptButton receipt={receipt} formData={formData} setFormData={setFormData} />
+                  </FileChip>
+                ))}
+              </UploadBox>
             </div>
           </div>
         )}

@@ -2,7 +2,7 @@
  * Building blocks shared by the page and the steps of the Travel Claim Generator.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Plane,
   MapPin,
@@ -80,7 +80,7 @@ export function StepIndicator({
   const currentIndex = WIZARD_STEPS.findIndex((s) => s.key === currentStep);
 
   return (
-    <div className="flex items-center justify-between mb-8">
+    <div className="flex items-start justify-between mb-8">
       {WIZARD_STEPS.map((step, index) => {
         const isCompleted = completedSteps.includes(step.key);
         const isCurrent = step.key === currentStep;
@@ -124,7 +124,7 @@ export function StepIndicator({
 
             {index < WIZARD_STEPS.length - 1 && (
               <div
-                className={`flex-1 h-0.5 mx-2 ${
+                className={`flex-1 h-0.5 mx-2 mt-5 ${
                   index < currentIndex ? 'bg-violet-300' : 'bg-gray-200'
                 }`}
               />
@@ -418,6 +418,72 @@ export interface ClaimStepProps {
   setFormData: React.Dispatch<React.SetStateAction<TravelClaimForm>>;
 }
 
+/** An upload area that files can be dropped on. The file input inside still works as usual. */
+export function DropZone({
+  accept,
+  multiple = false,
+  onFiles,
+  className = '',
+  children,
+}: {
+  accept: 'application/pdf' | 'application/pdf,image/*';
+  multiple?: boolean;
+  onFiles: (files: File[]) => void;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const [isOver, setIsOver] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  // The browser only applies the input's file types to chosen files, not dropped ones
+  const isAccepted = (file: File) =>
+    file.type === 'application/pdf' ||
+    (accept !== 'application/pdf' &&
+      // Windows gives HEIC photos no type
+      (file.type.startsWith('image/') || /\.heic$/i.test(file.name)));
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsOver(false);
+    const files = Array.from(e.dataTransfer.files);
+    if (files.length === 0) return;
+    if (files.length > 1 && !multiple) {
+      setProblem('Drop one file at a time here.');
+    } else if (!files.every(isAccepted)) {
+      setProblem(
+        accept === 'application/pdf'
+          ? 'This needs to be a PDF.'
+          : 'Use a PDF or a picture, such as a JPG or PNG.'
+      );
+    } else {
+      setProblem(null);
+      onFiles(files);
+    }
+  };
+
+  return (
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        setIsOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setIsOver(false);
+      }}
+      onDrop={handleDrop}
+      onChange={() => setProblem(null)}
+      className={`${className} ${isOver ? 'ring-2 ring-blue-500' : ''}`}
+    >
+      {children}
+      {problem && (
+        <p role="alert" className="mt-2 text-xs text-red-600">
+          {problem}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export const legNumbersWhere = (
   itinerary: ItineraryLeg[],
   matches: (leg: ItineraryLeg) => boolean
@@ -461,6 +527,20 @@ export function ExpenseRows({ expenses }: { expenses: AdditionalExpense[] }) {
   );
 }
 
+export function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="text-red-600 hover:bg-red-50 p-1 rounded transition-colors"
+    >
+      <Trash2 className="w-3.5 h-3.5" />
+    </button>
+  );
+}
+
 export function RemoveReceiptButton({
   receipt,
   formData,
@@ -480,15 +560,5 @@ export function RemoveReceiptButton({
   const label = `Remove ${receipt.fileName}${
     isReceiptOnClaim(formData, receipt) ? ' and its expense' : ''
   }`;
-  return (
-    <button
-      type="button"
-      onClick={removeReceipt}
-      aria-label={label}
-      title={label}
-      className="text-red-600 hover:bg-red-50 p-1 rounded transition-colors"
-    >
-      <Trash2 className="w-3.5 h-3.5" />
-    </button>
-  );
+  return <RemoveButton label={label} onClick={removeReceipt} />;
 }

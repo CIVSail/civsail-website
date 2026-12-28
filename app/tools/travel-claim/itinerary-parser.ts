@@ -6,6 +6,9 @@
 import { calculateStopHours } from './comp-time-utils';
 import { ItineraryLeg, LocationType, StopReason, TransportType } from './types';
 
+/** Marks legs read from an uploaded itinerary, so removing the file can remove them */
+export const UPLOADED_LEG_ID_PREFIX = 'leg-ocr-';
+
 interface ParsedPoint {
   city: string;
   state?: string;
@@ -205,7 +208,7 @@ function buildLeg(
   const arrivalTimezone = inferTimezone(to.state);
 
   return {
-    id: `leg-ocr-${Date.now()}-${receiptIndex}-${legIndex}`,
+    id: `${UPLOADED_LEG_ID_PREFIX}${Date.now()}-${receiptIndex}-${legIndex}`,
     from: { type: 'Airport' as LocationType, details: fromDetails },
     to: { type: 'Airport' as LocationType, details: toDetails },
     departureDate: from.date || '',

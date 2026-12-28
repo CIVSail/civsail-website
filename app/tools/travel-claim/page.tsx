@@ -299,6 +299,8 @@ export default function TravelClaimGenerator() {
             formData={formData}
             setFormData={setFormData}
             onReceiptFiles={uploads.handleReceiptFilesUpload}
+            isReadingReceipts={uploads.uploadStatus.receipts === 'extracting'}
+            receiptError={uploads.uploadErrors.receipts}
           />
         );
       case 'comptime':
@@ -334,7 +336,12 @@ export default function TravelClaimGenerator() {
     draft.notice && <InfoBox type="warning">{DRAFT_NOTICE_TEXT[draft.notice]}</InfoBox>;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-gray-50">
+    <div
+      className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-gray-50"
+      // A file dropped outside an upload area would otherwise open in place of this page
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => e.preventDefault()}
+    >
       {/* Header */}
       <div className="bg-gradient-to-r from-blue-600 via-blue-700 to-blue-800 text-white">
         <div className="max-w-5xl mx-auto px-4 py-8">
@@ -473,7 +480,9 @@ export default function TravelClaimGenerator() {
             </div>
           )}
 
-          <div onChange={draft.markEdited}>{renderStepContent()}</div>
+          <div onChange={draft.markEdited} onDrop={draft.markEdited}>
+            {renderStepContent()}
+          </div>
 
         {/* Navigation Buttons */}
         {!editingLegFromSummary && (

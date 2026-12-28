@@ -116,6 +116,8 @@ const draft: Omit<ClaimDraft, 'savedAt'> = {
     itinerary: [leg],
     additionalExpenses: [expense],
     receipts: [receipt],
+    ordersFileName: 'orders.pdf',
+    itineraryFileName: 'itinerary.pdf',
   },
 };
 
