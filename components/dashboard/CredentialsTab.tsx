@@ -94,8 +94,13 @@ export default function CredentialsTab({
     });
 
     if (!res.ok) {
+      const body = await res.json().catch(() => null);
       setReverifyStatus('idle');
-      setReverifyMessage('Failed to start verification. Please try again.');
+      setReverifyMessage(
+        res.status === 502 && typeof body?.error === 'string'
+          ? body.error
+          : 'Failed to start verification. Please try again.'
+      );
       return;
     }
 
@@ -244,6 +249,14 @@ export default function CredentialsTab({
               ? 'Checking...'
               : 'Check for Credentials'}
           </button>
+        )}
+        {reverifyMessage && (
+          <p
+            className={`text-sm mt-4 ${reverifyStatus === 'done' ? 'text-green-700' : 'text-red-600'}`}
+            role="status"
+          >
+            {reverifyMessage}
+          </p>
         )}
       </div>
     );
