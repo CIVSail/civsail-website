@@ -28,6 +28,7 @@ import Image from 'next/image';
 import { createClient } from '@/lib/supabase/client';
 import ScreenA, { type ScreenAData } from '@/components/onboarding/ScreenA';
 import ScreenB, { type ScreenBData } from '@/components/onboarding/ScreenB';
+import { normalizeRefNumber } from '@/lib/utils/mmc';
 import {
   SECTORS_WITH_DEPARTMENT,
   type Sector,
@@ -205,7 +206,9 @@ export default function OnboardingPage() {
         department: screenAData.department || null,
         contracting_company: screenAData.contracting_company.trim() || null,
         has_mmc: screenBData.has_mmc,
-        ref_number: screenBData.has_mmc ? screenBData.ref_number.trim() : null,
+        ref_number: screenBData.has_mmc
+          ? normalizeRefNumber(screenBData.ref_number)
+          : null,
         // Everyone picks a track, including prospective mariners without an MMC
         career_track: screenBData.career_track || null,
         // No MMC users get 'not_applicable'; MMC users start as 'not_started' then
@@ -231,7 +234,7 @@ export default function OnboardingPage() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              refNumber: screenBData.ref_number.trim(),
+              refNumber: normalizeRefNumber(screenBData.ref_number),
               lastName: screenAData.last_name.trim(),
               verificationType: 'onboarding',
             }),

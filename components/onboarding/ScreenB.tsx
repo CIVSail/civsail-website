@@ -16,6 +16,7 @@
 
 import { useState } from 'react';
 import CareerTrackSelect from './CareerTrackSelect';
+import { refNumberError } from '@/lib/utils/mmc';
 
 export interface ScreenBData {
   has_mmc: boolean;
@@ -62,7 +63,7 @@ export default function ScreenB({
       career_track: true,
     });
 
-    if (data.has_mmc && !data.ref_number.trim()) return;
+    if (data.has_mmc && refNumberError(data.ref_number)) return;
     if (!data.career_track) return;
 
     onSubmit();
@@ -71,6 +72,9 @@ export default function ScreenB({
   const inputClass =
     'w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500';
 
+
+  // Format check for the MMC reference number (7 digits)
+  const refError = data.has_mmc ? refNumberError(data.ref_number) : null;
   return (
     <div className="space-y-6">
       <div>
@@ -144,10 +148,10 @@ export default function ScreenB({
               onChange={(e) => handleChange('ref_number', e.target.value)}
               onBlur={() => setTouched((t) => ({ ...t, ref_number: true }))}
               placeholder="e.g., 1234567"
+              inputMode="numeric"
+              aria-invalid={touched.ref_number && !!refError}
               className={`${inputClass} ${
-                touched.ref_number && !data.ref_number.trim()
-                  ? 'border-red-400'
-                  : ''
+                touched.ref_number && refError ? 'border-red-400' : ''
               }`}
               autoComplete="off"
             />
@@ -156,9 +160,9 @@ export default function ScreenB({
               We'll use it to automatically verify your credentials with the
               Coast Guard.
             </p>
-            {touched.ref_number && !data.ref_number.trim() && (
-              <p className="text-xs text-red-500 mt-1">
-                Reference number is required.
+            {touched.ref_number && refError && (
+              <p className="text-xs text-red-500 mt-1" role="alert">
+                {refError}
               </p>
             )}
           </div>

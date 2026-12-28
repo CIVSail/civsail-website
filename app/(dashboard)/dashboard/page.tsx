@@ -10,6 +10,7 @@ import { calculateExpiration } from '@/lib/utils/dates';
 import CredentialsTab from '@/components/dashboard/CredentialsTab';
 import WelcomeBanner from '@/components/dashboard/WelcomeBanner';
 import UrgentItems from '@/components/dashboard/UrgentItems';
+import ReferenceNumberField from '@/components/dashboard/ReferenceNumberField';
 import NmcStatusIndicator from '@/components/dashboard/NmcStatusIndicator';
 import SeaServiceEntryModal from '@/components/dashboard/SeaServiceEntryModal';
 import PDFRejectionModal from '@/components/dashboard/PDFRejectionModal';
@@ -243,6 +244,37 @@ export default function DashboardPage() {
       setTimeout(() => setSaveMessage(''), 2000);
     }
     setEditing(null);
+  }
+
+  /**
+   * Save a new or corrected MMC reference number. Adding one also records that
+   * the user has an MMC (they may have said "Not yet" during setup). A changed
+   * number resets verification to "not started" so the Credentials tab offers
+   * a fresh lookup instead of showing results for the old number.
+   */
+  async function handleSaveRefNumber(refNumber: string): Promise<boolean> {
+    if (!profile) return false;
+    if (refNumber === profile.ref_number) return true;
+
+    const changes = {
+      ref_number: refNumber,
+      has_mmc: true,
+      nmc_verification_status: 'not_started' as const,
+    };
+    const { error } = await supabase
+      .from('profiles')
+      .update(changes)
+      .eq('user_id', profile.user_id);
+
+    if (error) {
+      console.error('Reference number update error:', error.message);
+      setSaveMessage('❌ Failed to save');
+      return false;
+    }
+    setProfile({ ...profile, ...changes });
+    setSaveMessage('✅ Saved!');
+    setTimeout(() => setSaveMessage(''), 2000);
+    return true;
   }
 
   // Modified to process sea service files with OCR
@@ -573,14 +605,10 @@ export default function DashboardPage() {
                       {profile.phone || 'Not set'}
                     </p>
                   </div>
-                  <div className="p-4 bg-gray-50 rounded-lg">
-                    <p className="font-medium text-gray-900">
-                      Reference Number
-                    </p>
-                    <p className="text-sm text-gray-600 mt-1">
-                      {profile.ref_number || 'Not set'}
-                    </p>
-                  </div>
+                  <ReferenceNumberField
+                    value={profile.ref_number}
+                    onSave={handleSaveRefNumber}
+                  />
                 </div>
               </div>
 
@@ -798,6 +826,8 @@ export default function DashboardPage() {
           {activeTab === 'credentials' && (
             <div className="space-y-4">
               <NmcStatusIndicator
+                // Remount when the number or status changes elsewhere on the page
+                key={`${profile.ref_number}-${profile.nmc_verification_status}`}
                 userId={profile.user_id}
                 initialStatus={profile.nmc_verification_status}
                 refNumber={profile.ref_number}
