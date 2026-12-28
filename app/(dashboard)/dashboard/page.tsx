@@ -12,6 +12,8 @@ import WelcomeBanner from '@/components/dashboard/WelcomeBanner';
 import NmcStatusIndicator from '@/components/dashboard/NmcStatusIndicator';
 import SeaServiceEntryModal from '@/components/dashboard/SeaServiceEntryModal';
 import PDFRejectionModal from '@/components/dashboard/PDFRejectionModal';
+import FinalTravelClaims from '@/components/dashboard/FinalTravelClaims';
+import { loadFinalClaims, type FinalClaim } from '@/app/tools/travel-claim/claim-draft';
 import SectorSelect from '@/components/onboarding/SectorSelect';
 import type { SeaServicePeriod } from '@/types/sea-service';
 import { CareerPathView } from '@/components/career-navigator/CareerPathView';
@@ -72,6 +74,7 @@ export default function DashboardPage() {
   const [mmcFiles, setMmcFiles] = useState<any[]>([]);
   const [seaServiceFiles, setSeaServiceFiles] = useState<any[]>([]);
   const [travelClaimFiles, setTravelClaimFiles] = useState<any[]>([]);
+  const [finalClaims, setFinalClaims] = useState<FinalClaim[]>([]);
   const [leaveChitFiles, setLeaveChitFiles] = useState<any[]>([]);
   const [uploadingTo, setUploadingTo] = useState<string | null>(null);
 
@@ -174,11 +177,21 @@ export default function DashboardPage() {
       .list(`sea_service/${user.id}`);
     setSeaServiceFiles(seaList || []);
 
-    // Load travel claim forms
+    // Load travel claim forms. Final claims have their own list, because their PDFs are locked.
     const { data: travelList } = await supabase.storage
       .from('documents')
       .list(`travel_claim/${user.id}`);
-    setTravelClaimFiles(travelList || []);
+    const claims = await loadFinalClaims(supabase, user.id).catch((): FinalClaim[] => {
+      console.error('Could not load final travel claims');
+      return [];
+    });
+    const finalPaths = claims.map((claim) => claim.packagePath);
+    setFinalClaims(claims);
+    setTravelClaimFiles(
+      (travelList || []).filter(
+        (file) => !finalPaths.includes(`travel_claim/${user.id}/${file.name}`)
+      )
+    );
 
     // Load saved leave chits
     const { data: leaveChitList } = await supabase.storage
@@ -818,6 +831,11 @@ export default function DashboardPage() {
                 onDelete={(name) => handleDeleteFile('sea_service', name)}
                 userId={profile.user_id}
                 supabase={supabase}
+              />
+              <FinalTravelClaims
+                claims={finalClaims}
+                userId={profile.user_id}
+                onChange={loadFiles}
               />
               <DocumentSection
                 title="Travel Claim Forms"

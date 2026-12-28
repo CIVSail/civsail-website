@@ -21,12 +21,15 @@ export function ReviewStep({
   onDownload,
   isGenerating,
   error,
+  onFinalize,
 }: {
   formData: TravelClaimForm;
   onEditLeg: (legId: string) => void;
   onDownload: () => void;
   isGenerating: boolean;
   error: string | null;
+  /** Records the claim as final once its PDF is stored */
+  onFinalize: (userId: string, pdfPath: string) => Promise<void>;
 }) {
   const { totals } =
     formData.itinerary.length > 0
@@ -37,6 +40,14 @@ export function ReviewStep({
   const unclaimedReceipts = (formData.receipts ?? []).filter(
     (receipt) => !isReceiptOnClaim(formData, receipt)
   ).length;
+
+  // A final claim can't be corrected, so stop the gaps that would make it useless
+  const { firstName, lastName, dodId } = formData.traveler;
+  const missing = [
+    !(firstName && lastName) && 'your full name',
+    !dodId && 'your DoD ID',
+    formData.itinerary.length === 0 && 'at least one itinerary leg',
+  ].filter(Boolean);
 
   return (
     <div className="space-y-6">
@@ -221,7 +232,7 @@ export function ReviewStep({
       <div className="flex flex-col items-center gap-4 pt-4">
         {error && <InfoBox type="warning">{error}</InfoBox>}
 
-        <div className="flex gap-3">
+        <div className="flex flex-wrap justify-center gap-3">
           <button
             onClick={onDownload}
             disabled={isGenerating}
@@ -243,8 +254,18 @@ export function ReviewStep({
             storageFolder="travel_claim"
             formLabel="Travel Claim"
             generatePdf={() => generateTravelClaimPackage(formData)}
+            buttonText="Finalize and Save to My Account"
+            disabled={missing.length > 0}
+            confirmMessage="Finalize this claim? You won't be able to change it afterward."
+            onUploaded={onFinalize}
           />
         </div>
+
+        <InfoBox type={missing.length > 0 ? 'warning' : 'info'}>
+          {missing.length > 0
+            ? `Before you can finalize, add ${missing.join(' and ')}.`
+            : "Finalizing saves a read-only copy to your account. You can't change it afterward, but you can copy it into a new draft."}
+        </InfoBox>
 
         <p className="text-sm text-gray-500 text-center">
           {totals.compTimeRequested > 0

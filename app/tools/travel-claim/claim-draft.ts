@@ -253,6 +253,72 @@ export async function deleteAccountDraft(
   if (error) throw error;
 }
 
+// ============================================
+// FINAL CLAIMS
+// ============================================
+
+export interface FinalClaim {
+  id: string;
+  /** Where the PDF is in the documents storage */
+  packagePath: string;
+  finalizedAt: string;
+  /** Null when the saved answers can't be read. The PDF still works. */
+  answers: ClaimDraft | null;
+}
+
+/** Adds the read-only record of a finished claim. The database refuses any change to it. */
+export async function saveFinalClaim(
+  supabase: SupabaseClient,
+  userId: string,
+  draft: ClaimDraft,
+  packagePath: string
+): Promise<void> {
+  const { error } = await supabase
+    .from('travel_claims')
+    .insert({ user_id: userId, status: 'final', form_data: draft, package_path: packagePath })
+    .abortSignal(requestTimeout());
+  if (error) throw error;
+}
+
+export async function loadFinalClaims(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<FinalClaim[]> {
+  const { data, error } = await supabase
+    .from('travel_claims')
+    .select('id, package_path, created_at, form_data')
+    .eq('user_id', userId)
+    .eq('status', 'final')
+    .order('created_at', { ascending: false })
+    .abortSignal(requestTimeout());
+  if (error) throw error;
+  return data.map((row) => ({
+    id: row.id,
+    packagePath: row.package_path,
+    finalizedAt: row.created_at,
+    answers: DraftSchema.safeParse(row.form_data).data ?? null,
+  }));
+}
+
+/** Starts a draft from a final claim. Returns 'conflict' when the account already has a draft. */
+export function copyToDraft(supabase: SupabaseClient, userId: string, answers: ClaimDraft) {
+  const { completedSteps, intakeMode, formData } = answers;
+  const draft = createDraft({ currentStep: 'overview', completedSteps, intakeMode, formData });
+  return saveAccountDraft(supabase, userId, draft, []);
+}
+
+/** Deletes a final claim, then its PDF, which the database keeps locked until the claim is gone. */
+export async function deleteFinalClaim(supabase: SupabaseClient, claim: FinalClaim): Promise<void> {
+  const { error } = await supabase
+    .from('travel_claims')
+    .delete()
+    .eq('id', claim.id)
+    .abortSignal(requestTimeout());
+  if (error) throw error;
+  const { error: fileError } = await supabase.storage.from('documents').remove([claim.packagePath]);
+  if (fileError) throw fileError;
+}
+
 /** True when the browser's draft has everything in the account's draft, plus later changes. */
 export function continuesAccountDraft(browser: BrowserDraft, account: ClaimDraft): boolean {
   return [browser.savedAt, ...browser.accountVersions].includes(account.savedAt);

@@ -8,6 +8,7 @@
  */
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { Plane, FileText, ChevronRight } from 'lucide-react';
 import { TravelClaimForm, WizardStep } from './types';
 import { StepIndicator, SectionCard, InfoBox, WIZARD_STEPS } from './wizard-ui';
@@ -17,6 +18,7 @@ import { ItineraryStep } from './steps/ItineraryStep';
 import { ExpensesStep } from './steps/ExpensesStep';
 import { CompTimeStep } from './steps/CompTimeStep';
 import { ReviewStep } from './steps/ReviewStep';
+import { createDraft, saveFinalClaim } from './claim-draft';
 import { useClaimDraft } from './use-claim-draft';
 import { useClaimUploads } from './use-claim-uploads';
 import { FormFillError, generateAndDownloadPDFs } from './pdf-generator';
@@ -47,6 +49,7 @@ export default function TravelClaimGenerator() {
   const [completedSteps, setCompletedSteps] = useState<WizardStep[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [finalized, setFinalized] = useState<{ draftRemoved: boolean } | null>(null);
 
   const [intakeMode, setIntakeMode] = useState<'ocr' | 'manual' | null>(null);
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
@@ -247,6 +250,12 @@ export default function TravelClaimGenerator() {
     }
   };
 
+  const finalizeClaim = async (userId: string, pdfPath: string) => {
+    const answers = createDraft({ currentStep, completedSteps, intakeMode, formData });
+    await saveFinalClaim(createClient(), userId, answers, pdfPath);
+    setFinalized({ draftRemoved: await draft.finish(userId) });
+  };
+
   // ============================================
   // RENDER STEP CONTENT
   // ============================================
@@ -302,6 +311,7 @@ export default function TravelClaimGenerator() {
             onDownload={handleDownload}
             isGenerating={isGenerating}
             error={error}
+            onFinalize={finalizeClaim}
           />
         );
       default:
@@ -346,7 +356,55 @@ export default function TravelClaimGenerator() {
 
       {/* Main Content */}
       <div className="max-w-5xl mx-auto px-4 py-8">
-        {foundDraft ? (
+        {finalized ? (
+          <SectionCard
+            title="Your travel claim is final"
+            icon={<FileText className="w-5 h-5 text-violet-600" />}
+          >
+            {error && (
+              <div className="mb-4">
+                <InfoBox type="warning">{error}</InfoBox>
+              </div>
+            )}
+            {!finalized.draftRemoved && (
+              <div className="mb-4">
+                <InfoBox type="warning">
+                  We couldn&apos;t delete the draft of this claim. Delete it the next time you open
+                  this page.
+                </InfoBox>
+              </div>
+            )}
+            <p className="text-gray-600">
+              A read-only copy is saved to your account, under Documents on your dashboard. To fix a
+              mistake, copy it into a new draft there.
+            </p>
+            <p className="mt-2 text-gray-600">
+              CIVSail doesn&apos;t send it to MSC. Submit it to MSC Travel (N842) with your receipts.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <button
+                onClick={handleDownload}
+                disabled={isGenerating}
+                className="px-6 py-2 bg-violet-600 text-white rounded-lg hover:bg-violet-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isGenerating ? 'Generating PDFs...' : 'Download Forms'}
+              </button>
+              <Link
+                href="/dashboard"
+                className="px-6 py-2 text-violet-600 border border-violet-200 rounded-lg hover:bg-violet-50 transition-colors"
+              >
+                Go to dashboard
+              </Link>
+              <button
+                // Clears every field and upload on the page
+                onClick={() => window.location.reload()}
+                className="px-6 py-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+              >
+                Start a new claim
+              </button>
+            </div>
+          </SectionCard>
+        ) : foundDraft ? (
           <SectionCard
             title={otherDraft ? 'You have two unfinished travel claims' : 'You have an unfinished travel claim'}
             icon={<FileText className="w-5 h-5 text-violet-600" />}
