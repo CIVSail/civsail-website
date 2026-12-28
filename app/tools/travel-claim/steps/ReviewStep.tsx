@@ -1,0 +1,259 @@
+/** Step 6: check everything, then download or save */
+
+import SaveToAccount from '@/components/tools/SaveToAccount';
+import { generateTravelClaimPackage } from '../pdf-generator';
+import { Plane, MapPin, Clock, FileText, User, DollarSign, Edit3, ArrowRight } from 'lucide-react';
+import { parseISO } from 'date-fns';
+import { TravelClaimForm, TRANSPORT_OPTIONS, STOP_REASON_OPTIONS, getLocationLabel } from '../types';
+import { calculateAllCompTime, formatHoursDisplay } from '../comp-time-utils';
+import { calculateGtccTotal, getClaimExpenses, isReceiptOnClaim } from '../expense-utils';
+import {
+  SectionCard,
+  InfoBox,
+  getLocationIcon,
+  ExpenseRows,
+  UncountedLegsWarning,
+} from '../wizard-ui';
+
+export function ReviewStep({
+  formData,
+  onEditLeg,
+  onDownload,
+  isGenerating,
+  error,
+}: {
+  formData: TravelClaimForm;
+  onEditLeg: (legId: string) => void;
+  onDownload: () => void;
+  isGenerating: boolean;
+  error: string | null;
+}) {
+  const { totals } =
+    formData.itinerary.length > 0
+      ? calculateAllCompTime(formData.itinerary, formData.traveler)
+      : { totals: { compTimeRequested: 0 } };
+  const gtccTotal = calculateGtccTotal(formData);
+  const claimExpenses = getClaimExpenses(formData);
+  const unclaimedReceipts = (formData.receipts ?? []).filter(
+    (receipt) => !isReceiptOnClaim(formData, receipt)
+  ).length;
+
+  return (
+    <div className="space-y-6">
+      {/* Traveler Summary */}
+      <SectionCard
+        title="Traveler Information"
+        icon={<User className="w-5 h-5 text-violet-600" />}
+      >
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
+          <div>
+            <p className="text-gray-500">Name</p>
+            <p className="font-medium">
+              {formData.traveler.firstName} {formData.traveler.middleInitial}{' '}
+              {formData.traveler.lastName}
+            </p>
+          </div>
+          <div>
+            <p className="text-gray-500">Position</p>
+            <p className="font-medium">{formData.traveler.position}</p>
+          </div>
+          <div>
+            <p className="text-gray-500">Grade</p>
+            <p className="font-medium">GS-{formData.traveler.grade}</p>
+          </div>
+          <div>
+            <p className="text-gray-500">DoD ID</p>
+            <p className="font-medium">{formData.traveler.dodId}</p>
+          </div>
+          <div>
+            <p className="text-gray-500">Email</p>
+            <p className="font-medium">{formData.traveler.email}</p>
+          </div>
+          <div>
+            <p className="text-gray-500">Phone</p>
+            <p className="font-medium">
+              {formData.traveler.phone || 'Not provided'}
+            </p>
+          </div>
+        </div>
+      </SectionCard>
+
+      {/* Trip Summary */}
+      <SectionCard
+        title="Trip Details"
+        icon={<Plane className="w-5 h-5 text-violet-600" />}
+      >
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+          <div>
+            <p className="text-gray-500">Purpose</p>
+            <p className="font-medium">
+              {formData.purpose === 'Other'
+                ? formData.customPurpose
+                : formData.purpose}
+            </p>
+          </div>
+          <div>
+            <p className="text-gray-500">Authorization #</p>
+            <p className="font-medium">
+              {formData.authorizationNumber || 'N/A'}
+            </p>
+          </div>
+          <div>
+            <p className="text-gray-500">Travel Type</p>
+            <p className="font-medium">{formData.travelType}</p>
+          </div>
+          <div>
+            <p className="text-gray-500">GTCC Split</p>
+            <p className="font-medium">${gtccTotal.toFixed(2)}</p>
+          </div>
+        </div>
+      </SectionCard>
+
+      {/* Itinerary Summary with Edit Buttons */}
+      <SectionCard
+        title="Itinerary"
+        icon={<MapPin className="w-5 h-5 text-violet-600" />}
+      >
+        {formData.itinerary.length === 0 ? (
+          <p className="text-gray-500 text-center py-4">No legs added.</p>
+        ) : (
+          <div className="space-y-3">
+            {formData.itinerary.map((leg, index) => (
+              <div
+                key={leg.id}
+                className="flex items-center justify-between p-4 bg-gray-50 rounded-lg"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="w-8 h-8 rounded-full bg-violet-100 text-violet-600 flex items-center justify-center font-semibold text-sm">
+                    {index + 1}
+                  </span>
+                  <div>
+                    <div className="flex items-center gap-2 font-medium text-gray-900">
+                      {getLocationIcon(leg.from.type)}
+                      <span>
+                        {leg.from.details || getLocationLabel(leg.from.type)}
+                      </span>
+                      <ArrowRight className="w-4 h-4 text-gray-400" />
+                      {getLocationIcon(leg.to.type)}
+                      <span>
+                        {leg.to.details || getLocationLabel(leg.to.type)}
+                      </span>
+                    </div>
+                    <div className="text-sm text-gray-500 mt-1">
+                      {leg.departureDate && leg.departureTime && (
+                        <>
+                          {parseISO(leg.departureDate).toLocaleDateString()}{' '}
+                          {leg.departureTime}
+                          {' → '}
+                        </>
+                      )}
+                      {leg.arrivalDate && leg.arrivalTime && (
+                        <>
+                          {parseISO(leg.arrivalDate).toLocaleDateString()}{' '}
+                          {leg.arrivalTime}
+                        </>
+                      )}
+                      <span className="mx-2">•</span>
+                      {
+                        TRANSPORT_OPTIONS.find(
+                          (o) => o.value === leg.transport.type
+                        )?.label
+                      }
+                      <span className="mx-2">•</span>
+                      {
+                        STOP_REASON_OPTIONS.find(
+                          (o) => o.value === leg.reason
+                        )?.label
+                      }
+                    </div>
+                  </div>
+                </div>
+                <button
+                  onClick={() => onEditLeg(leg.id)}
+                  className="flex items-center gap-1 px-3 py-1.5 text-violet-600 hover:bg-violet-100 rounded-lg transition-colors text-sm"
+                >
+                  <Edit3 className="w-4 h-4" />
+                  Edit
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </SectionCard>
+
+      {/* Expenses Summary */}
+      <SectionCard
+        title="Expenses"
+        icon={<DollarSign className="w-5 h-5 text-violet-600" />}
+      >
+        {claimExpenses.length === 0 ? (
+          <p className="text-gray-500 text-center py-4">No expenses added.</p>
+        ) : (
+          <ExpenseRows expenses={claimExpenses} />
+        )}
+        {unclaimedReceipts > 0 && (
+          <div className="mt-4">
+            <InfoBox type="warning">
+              {unclaimedReceipts === 1
+                ? '1 uploaded receipt is not on this claim.'
+                : `${unclaimedReceipts} uploaded receipts are not on this claim.`}{' '}
+              To claim a cost that isn&apos;t listed above, go back to the Expenses step and add it.
+            </InfoBox>
+          </div>
+        )}
+      </SectionCard>
+
+      {/* Comp Time Summary */}
+      <SectionCard
+        title="Comp Time Summary"
+        icon={<Clock className="w-5 h-5 text-violet-600" />}
+      >
+        <UncountedLegsWarning itinerary={formData.itinerary} />
+        <div className="flex items-center justify-between">
+          <p className="text-gray-600">Total Comp Time to be Requested:</p>
+          <p className="text-3xl font-bold text-violet-600">
+            {formatHoursDisplay(totals.compTimeRequested)}
+          </p>
+        </div>
+      </SectionCard>
+
+      {/* Action Buttons */}
+      <div className="flex flex-col items-center gap-4 pt-4">
+        {error && <InfoBox type="warning">{error}</InfoBox>}
+
+        <div className="flex gap-3">
+          <button
+            onClick={onDownload}
+            disabled={isGenerating}
+            className="px-8 py-4 bg-gradient-to-r from-violet-600 to-purple-600 text-white rounded-xl font-semibold shadow-lg hover:shadow-xl hover:from-violet-700 hover:to-purple-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-3"
+          >
+            {isGenerating ? (
+              <>
+                <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                Generating PDFs...
+              </>
+            ) : (
+              <>
+                <FileText className="w-5 h-5" />
+                Download Forms
+              </>
+            )}
+          </button>
+          <SaveToAccount
+            storageFolder="travel_claim"
+            formLabel="Travel Claim"
+            generatePdf={() => generateTravelClaimPackage(formData)}
+          />
+        </div>
+
+        <p className="text-sm text-gray-500 text-center">
+          {totals.compTimeRequested > 0
+            ? 'Both forms will be downloaded to your device.'
+            : "Only the DD 1351-2 will be downloaded. There is no comp time to request, so you don't need the comp time form."}
+          <br />
+          Submit to MSC Travel (N842) with required receipts.
+        </p>
+      </div>
+    </div>
+  );
+}
