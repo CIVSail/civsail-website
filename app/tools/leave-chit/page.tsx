@@ -793,7 +793,6 @@ export default function LeaveChitPage() {
               )}
             </button>
             <SaveToAccount
-              formData={form as unknown as Record<string, unknown>}
               storageFolder="leave-chits"
               formLabel="Leave Chit"
               generatePdf={() => generateLeaveChitBlob(form)}

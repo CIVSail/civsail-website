@@ -4,14 +4,12 @@ import { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase/client';
 
 interface SaveToAccountProps {
-  formData: Record<string, unknown>;
   storageFolder: string;
   formLabel: string;
   generatePdf?: () => Promise<Blob | Uint8Array>;
 }
 
 export default function SaveToAccount({
-  formData,
   storageFolder,
   formLabel,
   generatePdf,
@@ -46,13 +44,14 @@ export default function SaveToAccount({
     checkAuth();
   }, [supabase]);
 
+  // Older versions left an unused copy of the form here
   useEffect(() => {
-    if (!user) return;
-    const pending = localStorage.getItem(pendingKey);
-    if (pending) {
+    try {
       localStorage.removeItem(pendingKey);
+    } catch {
+      // The browser blocks storage, so there is no copy
     }
-  }, [user, pendingKey]);
+  }, [pendingKey]);
 
   const performSave = async (userId: string) => {
     setSaving(true);
@@ -150,7 +149,6 @@ export default function SaveToAccount({
       if (error) throw error;
 
       if (data.user && !data.session) {
-        localStorage.setItem(pendingKey, JSON.stringify(formData));
         setSignupSuccess(true);
       } else if (data.session && data.user) {
         setUser(data.user);
@@ -226,8 +224,8 @@ export default function SaveToAccount({
                 </h2>
                 <p className="text-gray-600 text-sm">
                   We sent a confirmation link to <strong>{email}</strong>.
-                  Click the link to verify your account. Your form data
-                  will be saved to your account once you sign in.
+                  Click the link to verify your account. Then come back to
+                  this page, sign in and save your {formLabel.toLowerCase()}.
                 </p>
                 <button
                   onClick={closeAuth}

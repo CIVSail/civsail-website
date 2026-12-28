@@ -67,6 +67,7 @@ import {
   calculateTotalTravelTime,
   isWaitingStop,
 } from './comp-time-utils';
+import { deleteDraft, loadDraft, saveDraft, type ClaimDraft } from './claim-draft';
 import { calculateGtccTotal, getClaimExpenses, getItineraryExpenses } from './expense-utils';
 
 import { FormFillError, generateAndDownloadPDFs, generateTravelClaimPackage } from './pdf-generator';
@@ -520,6 +521,46 @@ export default function TravelClaimGenerator() {
     additionalExpenses: [],
     receipts: [],
   });
+
+  // Draft kept in this browser
+  const [foundDraft, setFoundDraft] = useState<ClaimDraft | null>(null);
+  const [draftUnreadable, setDraftUnreadable] = useState(false);
+  const [draftResumed, setDraftResumed] = useState(false);
+  // Starts at the first change, so opening the page doesn't save an empty draft
+  const [hasEdited, setHasEdited] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(true);
+
+  useEffect(() => {
+    try {
+      setFoundDraft(loadDraft());
+    } catch {
+      setDraftUnreadable(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hasEdited) return;
+    setDraftSaved(saveDraft({ currentStep, completedSteps, intakeMode, formData }));
+  }, [hasEdited, currentStep, completedSteps, intakeMode, formData]);
+
+  const resumeDraft = (draft: ClaimDraft) => {
+    setFormData(draft.formData);
+    setCurrentStep(draft.currentStep);
+    setCompletedSteps(draft.completedSteps);
+    setIntakeMode(draft.intakeMode);
+    setFoundDraft(null);
+    setDraftResumed(true);
+    setHasEdited(true);
+  };
+
+  const discardDraft = () => {
+    if (!confirm("Delete this draft? Everything you entered will be removed. You can't undo this.")) {
+      return;
+    }
+    deleteDraft();
+    // Clears every field and upload on the page
+    window.location.reload();
+  };
 
   // Positions from Supabase
   const [positions, setPositions] = useState<string[]>([]);
@@ -1897,7 +1938,7 @@ export default function TravelClaimGenerator() {
         </p>
       </InfoBox>
 
-      {uploadStatus.itinerary === 'ready' && formData.itinerary.length > 0 && (
+      {formData.itinerary.some((leg) => leg.id.startsWith('leg-ocr-')) && (
         <InfoBox type="warning">
           <p>
             Check the time zones we filled in from your itinerary. They are set by state, and
@@ -3194,7 +3235,6 @@ export default function TravelClaimGenerator() {
               )}
             </button>
             <SaveToAccount
-              formData={formData as unknown as Record<string, unknown>}
               storageFolder="travel_claim"
               formLabel="Travel Claim"
               generatePdf={() => generateTravelClaimPackage(formData)}
@@ -3240,36 +3280,98 @@ export default function TravelClaimGenerator() {
 
       {/* Main Content */}
       <div className="max-w-5xl mx-auto px-4 py-8">
-        <StepIndicator
-          currentStep={currentStep}
-          completedSteps={completedSteps}
-          onStepClick={goToStep}
-        />
-
-        {renderStepContent()}
-
-      {/* Navigation Buttons */}
-      {!editingLegFromSummary && (
-          <div className="flex justify-between mt-8">
-             <button
-               onClick={goBack}
-               disabled={currentStep === 'intake'}
-               className="px-6 py-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-             >
-              ← Back
-            </button>
-
-            {currentStep !== 'review' && (
+        {foundDraft ? (
+          <SectionCard
+            title="You have an unfinished travel claim"
+            icon={<FileText className="w-5 h-5 text-violet-600" />}
+          >
+            <p className="text-gray-600">
+              It was saved in this browser on{' '}
+              {new Date(foundDraft.savedAt).toLocaleString('en-US', {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              })}
+              . To start a new claim, delete this draft first.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-3">
               <button
-                onClick={goNext}
-                disabled={currentStep === 'intake' && isOcrBusy}
-                className="px-6 py-2 bg-violet-600 text-white rounded-lg hover:bg-violet-700 transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                onClick={() => resumeDraft(foundDraft)}
+                className="px-6 py-2 bg-violet-600 text-white rounded-lg hover:bg-violet-700 transition-colors"
               >
-                Next Step
-                <ChevronRight className="w-4 h-4" />
+                Resume draft
               </button>
-            )}
-          </div>
+              <button
+                onClick={discardDraft}
+                className="px-6 py-2 text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors"
+              >
+                Delete draft
+              </button>
+            </div>
+          </SectionCard>
+        ) : (
+          <>
+          <StepIndicator
+            currentStep={currentStep}
+            completedSteps={completedSteps}
+            onStepClick={goToStep}
+          />
+
+          {draftUnreadable && !hasEdited && (
+            <div className="mb-6">
+              <InfoBox type="warning">
+                We couldn&apos;t open the draft saved in this browser. Starting a new claim will
+                replace it.
+              </InfoBox>
+            </div>
+          )}
+          {draftResumed && !formData.traveler.dodId && (
+            <div className="mb-6">
+              <InfoBox type="warning">
+                For your privacy, your DoD ID isn&apos;t saved with your draft. Enter it again on the
+                Trip Info step before you download your forms.
+              </InfoBox>
+            </div>
+          )}
+
+          <div onChange={() => setHasEdited(true)}>{renderStepContent()}</div>
+
+        {/* Navigation Buttons */}
+        {!editingLegFromSummary && (
+            <div className="flex justify-between mt-8">
+               <button
+                 onClick={goBack}
+                 disabled={currentStep === 'intake'}
+                 className="px-6 py-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+               >
+                ← Back
+              </button>
+
+              {currentStep !== 'review' && (
+                <button
+                  onClick={goNext}
+                  disabled={currentStep === 'intake' && isOcrBusy}
+                  className="px-6 py-2 bg-violet-600 text-white rounded-lg hover:bg-violet-700 transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Next Step
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          )}
+
+          {hasEdited && (
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm text-gray-500">
+              <span role="status">
+                {draftSaved
+                  ? 'Draft saved in this browser.'
+                  : "This browser can't save your draft. Download your forms before you leave this page."}
+              </span>
+              <button onClick={discardDraft} className="text-red-600 hover:text-red-700 underline">
+                Delete draft
+              </button>
+            </div>
+          )}
+          </>
         )}
       </div>
     </div>
