@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { extractTextFromDocument } from '@/lib/ocr/google-vision';
 import { parseSeaServiceLetter } from '@/lib/utils/sea-service-parser';
+import { buildSeaServiceRecord } from '@/lib/ocr/sea-service-record';
 
 /**
  * POST /api/ocr/process-sea-service
@@ -99,49 +100,32 @@ export async function POST(request: NextRequest) {
     // Step 3: Check for duplicates and save to database
     const insertedPeriods = [];
     const duplicates = [];
+    let failedCount = 0;
 
     for (const period of parseResult.servicePeriods) {
-      // Skip if missing critical data
-      if (!period.vesselName || !period.signOnDate || !period.signOffDate) {
-        console.log('[Parser] Skipping incomplete period:', period);
+      const dbRecord = buildSeaServiceRecord(period, user.id, storagePath);
+
+      // Skip if missing critical data (vessel or dates)
+      if (!dbRecord) {
+        console.log('[Parser] Skipping incomplete period');
         continue;
       }
 
       // Check for existing period (duplicate detection)
-      const { data: existing, error: checkError } = await supabase
+      const { data: existing } = await supabase
         .from('sea_service')
         .select('id')
         .eq('user_id', user.id)
-        .eq('vessel_name', period.vesselName)
-        .eq('sign_on_date', period.signOnDate.toISOString().split('T')[0])
-        .eq('sign_off_date', period.signOffDate.toISOString().split('T')[0])
+        .eq('vessel_name', dbRecord.vessel_name)
+        .eq('sign_on_date', dbRecord.sign_on_date)
+        .eq('sign_off_date', dbRecord.sign_off_date)
         .maybeSingle();
 
       if (existing) {
-        console.log('[DB] Duplicate found, skipping:', period.vesselName);
+        console.log('[DB] Duplicate found, skipping');
         duplicates.push(period);
         continue;
       }
-
-      // Prepare database record
-      const dbRecord = {
-        user_id: user.id,
-        vessel_name: period.vesselName,
-        sign_on_date: period.signOnDate.toISOString().split('T')[0],
-        sign_off_date: period.signOffDate.toISOString().split('T')[0],
-        days_served: period.daysServed || 0,
-        position_held: period.position || 'Unknown',
-        department: period.department || 'Other',
-        grt: period.grossTonnage,
-        route: period.route || 'Oceans',
-        propulsion: period.propulsionType,
-        watchkeeping_days: 0, // User can edit this
-        supervised: false,
-        source_doc_path: storagePath,
-        ocr_confidence: period.confidence === 'high' ? 0.9 : period.confidence === 'medium' ? 0.7 : 0.5,
-        needs_manual_review: period.confidence === 'low' || period.validationFlags.some(f => f.type === 'error'),
-        verified: false, // OCR results need verification
-      };
 
       // Insert into database
       const { data: inserted, error: insertError } = await supabase
@@ -151,7 +135,10 @@ export async function POST(request: NextRequest) {
         .single();
 
       if (insertError) {
-        console.error('[DB] Insert error:', insertError);
+        // Log the database's reason (code + message), not the record itself,
+        // so the mariner's details stay out of the logs.
+        console.error('[DB] Insert error:', insertError.code, insertError.message);
+        failedCount++;
         continue;
       }
 
@@ -166,12 +153,16 @@ export async function POST(request: NextRequest) {
         extracted: parseResult.servicePeriods.length,
         inserted: insertedPeriods.length,
         duplicates: duplicates.length,
+        failed: failedCount,
       },
       periods: insertedPeriods,
       needsReview: parseResult.needsManualReview,
       ocrConfidence: ocrResult.confidence,
       message: insertedPeriods.length > 0
-        ? `Successfully processed ${insertedPeriods.length} service period(s)`
+        ? `Successfully processed ${insertedPeriods.length} service period(s)` +
+          (failedCount > 0 ? `; ${failedCount} could not be saved, please add them manually` : '')
+        : failedCount > 0
+        ? `${failedCount} service period(s) could not be saved. Please add them manually.`
         : duplicates.length > 0
         ? 'All periods were duplicates (already in your ledger)'
         : 'No valid periods could be extracted',
