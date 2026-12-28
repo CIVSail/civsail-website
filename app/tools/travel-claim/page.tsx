@@ -67,7 +67,7 @@ import {
   calculateTotalTravelTime,
   isWaitingStop,
 } from './comp-time-utils';
-import { deleteDraft, loadDraft, saveDraft, type ClaimDraft } from './claim-draft';
+import { useClaimDraft } from './use-claim-draft';
 import { calculateGtccTotal, getClaimExpenses, getItineraryExpenses } from './expense-utils';
 
 import { FormFillError, generateAndDownloadPDFs, generateTravelClaimPackage } from './pdf-generator';
@@ -455,6 +455,24 @@ function DateTimePicker({
 /** Starting time zone for the first leg. MSC's main office is in Norfolk. */
 const DEFAULT_TIMEZONE = 'America/New_York';
 
+const DRAFT_STATUS_TEXT = {
+  saving: 'Saving draft...',
+  account: 'Draft saved to your account.',
+  browser: 'Draft saved in this browser.',
+  offline:
+    "We couldn't reach your account, so your draft is saved in this browser. We'll try again when you make a change.",
+  conflict:
+    'Your account has a different draft, so this one is only saved in this browser. Reload the page to choose which one to keep.',
+  failed: "We can't save your draft. Download your forms before you leave this page.",
+};
+
+const DRAFT_NOTICE_TEXT = {
+  unreadable: "We couldn't open your saved draft. Starting a new claim will replace it.",
+  'account-unreachable':
+    "We couldn't check your account for a saved draft. Reload the page to try again.",
+  'delete-failed': "We couldn't delete your draft. Check your connection and try again.",
+};
+
 export default function TravelClaimGenerator() {
   // Wizard state
   const [currentStep, setCurrentStep] = useState<WizardStep>('intake');
@@ -522,45 +540,12 @@ export default function TravelClaimGenerator() {
     receipts: [],
   });
 
-  // Draft kept in this browser
-  const [foundDraft, setFoundDraft] = useState<ClaimDraft | null>(null);
-  const [draftUnreadable, setDraftUnreadable] = useState(false);
-  const [draftResumed, setDraftResumed] = useState(false);
-  // Starts at the first change, so opening the page doesn't save an empty draft
-  const [hasEdited, setHasEdited] = useState(false);
-  const [draftSaved, setDraftSaved] = useState(true);
-
-  useEffect(() => {
-    try {
-      setFoundDraft(loadDraft());
-    } catch {
-      setDraftUnreadable(true);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!hasEdited) return;
-    setDraftSaved(saveDraft({ currentStep, completedSteps, intakeMode, formData }));
-  }, [hasEdited, currentStep, completedSteps, intakeMode, formData]);
-
-  const resumeDraft = (draft: ClaimDraft) => {
-    setFormData(draft.formData);
-    setCurrentStep(draft.currentStep);
-    setCompletedSteps(draft.completedSteps);
-    setIntakeMode(draft.intakeMode);
-    setFoundDraft(null);
-    setDraftResumed(true);
-    setHasEdited(true);
-  };
-
-  const discardDraft = () => {
-    if (!confirm("Delete this draft? Everything you entered will be removed. You can't undo this.")) {
-      return;
-    }
-    deleteDraft();
-    // Clears every field and upload on the page
-    window.location.reload();
-  };
+  const draft = useClaimDraft({ currentStep, completedSteps, intakeMode, formData }, (saved) => {
+    setFormData(saved.formData);
+    setCurrentStep(saved.currentStep);
+    setCompletedSteps(saved.completedSteps);
+    setIntakeMode(saved.intakeMode);
+  });
 
   // Positions from Supabase
   const [positions, setPositions] = useState<string[]>([]);
@@ -3257,6 +3242,16 @@ export default function TravelClaimGenerator() {
   // MAIN RENDER
   // ============================================
 
+  const foundDraft = draft.found.browser ?? draft.found.account;
+  // Set when the browser and the account hold different drafts
+  const otherDraft = draft.found.browser && draft.found.account;
+
+  const formatSavedAt = (savedAt: string) =>
+    new Date(savedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+
+  const renderDraftNotice = () =>
+    draft.notice && <InfoBox type="warning">{DRAFT_NOTICE_TEXT[draft.notice]}</InfoBox>;
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-gray-50">
       {/* Header */}
@@ -3282,49 +3277,65 @@ export default function TravelClaimGenerator() {
       <div className="max-w-5xl mx-auto px-4 py-8">
         {foundDraft ? (
           <SectionCard
-            title="You have an unfinished travel claim"
+            title={otherDraft ? 'You have two unfinished travel claims' : 'You have an unfinished travel claim'}
             icon={<FileText className="w-5 h-5 text-violet-600" />}
           >
-            <p className="text-gray-600">
-              It was saved in this browser on{' '}
-              {new Date(foundDraft.savedAt).toLocaleString('en-US', {
-                dateStyle: 'medium',
-                timeStyle: 'short',
-              })}
-              . To start a new claim, delete this draft first.
-            </p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <button
-                onClick={() => resumeDraft(foundDraft)}
-                className="px-6 py-2 bg-violet-600 text-white rounded-lg hover:bg-violet-700 transition-colors"
-              >
-                Resume draft
-              </button>
-              <button
-                onClick={discardDraft}
-                className="px-6 py-2 text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors"
-              >
-                Delete draft
-              </button>
-            </div>
+            {draft.notice && <div className="mb-4">{renderDraftNotice()}</div>}
+            {otherDraft ? (
+              <>
+                <p className="text-gray-600">
+                  Choose which one to keep. The other one will be replaced, and you can&apos;t undo
+                  this.
+                </p>
+                <div className="mt-6 flex flex-wrap gap-3">
+                  <button
+                    onClick={() => draft.resume(otherDraft)}
+                    className="px-6 py-2 bg-violet-600 text-white rounded-lg hover:bg-violet-700 transition-colors"
+                  >
+                    Keep the one in your account ({formatSavedAt(otherDraft.savedAt)})
+                  </button>
+                  <button
+                    onClick={() => draft.resume(foundDraft)}
+                    className="px-6 py-2 bg-violet-600 text-white rounded-lg hover:bg-violet-700 transition-colors"
+                  >
+                    Keep the one in this browser ({formatSavedAt(foundDraft.savedAt)})
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-gray-600">
+                  It was saved {draft.found.account ? 'to your account' : 'in this browser'} on{' '}
+                  {formatSavedAt(foundDraft.savedAt)}. To start a new claim, delete this draft first.
+                </p>
+                <div className="mt-6 flex flex-wrap gap-3">
+                  <button
+                    onClick={() => draft.resume(foundDraft)}
+                    className="px-6 py-2 bg-violet-600 text-white rounded-lg hover:bg-violet-700 transition-colors"
+                  >
+                    Resume draft
+                  </button>
+                  <button
+                    onClick={draft.discard}
+                    className="px-6 py-2 text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors"
+                  >
+                    Delete draft
+                  </button>
+                </div>
+              </>
+            )}
           </SectionCard>
         ) : (
-          <>
+          // Nothing can be typed until we know there is no draft to resume
+          <div inert={draft.checking}>
           <StepIndicator
             currentStep={currentStep}
             completedSteps={completedSteps}
             onStepClick={goToStep}
           />
 
-          {draftUnreadable && !hasEdited && (
-            <div className="mb-6">
-              <InfoBox type="warning">
-                We couldn&apos;t open the draft saved in this browser. Starting a new claim will
-                replace it.
-              </InfoBox>
-            </div>
-          )}
-          {draftResumed && !formData.traveler.dodId && (
+          {draft.notice && <div className="mb-6">{renderDraftNotice()}</div>}
+          {draft.resumed && !formData.traveler.dodId && (
             <div className="mb-6">
               <InfoBox type="warning">
                 For your privacy, your DoD ID isn&apos;t saved with your draft. Enter it again on the
@@ -3333,7 +3344,7 @@ export default function TravelClaimGenerator() {
             </div>
           )}
 
-          <div onChange={() => setHasEdited(true)}>{renderStepContent()}</div>
+          <div onChange={draft.markEdited}>{renderStepContent()}</div>
 
         {/* Navigation Buttons */}
         {!editingLegFromSummary && (
@@ -3359,19 +3370,17 @@ export default function TravelClaimGenerator() {
             </div>
           )}
 
-          {hasEdited && (
+          {draft.hasEdited && (
             <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm text-gray-500">
               <span role="status">
-                {draftSaved
-                  ? 'Draft saved in this browser.'
-                  : "This browser can't save your draft. Download your forms before you leave this page."}
+                {DRAFT_STATUS_TEXT[draft.status]}
               </span>
-              <button onClick={discardDraft} className="text-red-600 hover:text-red-700 underline">
+              <button onClick={draft.discard} className="text-red-600 hover:text-red-700 underline">
                 Delete draft
               </button>
             </div>
           )}
-          </>
+          </div>
         )}
       </div>
     </div>

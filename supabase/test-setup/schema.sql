@@ -969,6 +969,7 @@ CREATE TABLE IF NOT EXISTS "public"."travel_claims" (
     "extracted_data" "jsonb",
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "form_data" "jsonb",
     CONSTRAINT "travel_claims_status_check" CHECK (("status" = ANY (ARRAY['draft'::"text", 'submitted'::"text", 'archived'::"text"])))
 );
 
@@ -1452,6 +1453,10 @@ CREATE INDEX "idx_training_certs_user_id" ON "public"."training_certificates" US
 
 
 
+CREATE UNIQUE INDEX "idx_travel_claims_one_draft_per_user" ON "public"."travel_claims" USING "btree" ("user_id") WHERE ("status" = 'draft'::"text");
+
+
+
 CREATE INDEX "idx_travel_claims_status" ON "public"."travel_claims" USING "btree" ("status");
 
 
@@ -1497,6 +1502,10 @@ CREATE OR REPLACE TRIGGER "set_nmc_exam_modules_updated_at" BEFORE UPDATE ON "pu
 
 
 CREATE OR REPLACE TRIGGER "set_nmc_exams_updated_at" BEFORE UPDATE ON "public"."nmc_exams" FOR EACH ROW EXECUTE FUNCTION "public"."handle_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "set_travel_claims_updated_at" BEFORE UPDATE ON "public"."travel_claims" FOR EACH ROW EXECUTE FUNCTION "public"."handle_updated_at"();
 
 
 
@@ -1604,7 +1613,7 @@ ALTER TABLE ONLY "public"."training_certificates"
 
 
 ALTER TABLE ONLY "public"."travel_claims"
-    ADD CONSTRAINT "travel_claims_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("user_id") ON DELETE CASCADE;
+    ADD CONSTRAINT "travel_claims_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "auth"."users"("id") ON DELETE CASCADE;
 
 
 
@@ -1752,6 +1761,10 @@ CREATE POLICY "Users can insert own sea service" ON "public"."sea_service" FOR I
 
 
 CREATE POLICY "Users can insert own training certificates" ON "public"."training_certificates" FOR INSERT WITH CHECK (("auth"."uid"() = "user_id"));
+
+
+
+CREATE POLICY "Users can delete own travel claim drafts" ON "public"."travel_claims" FOR DELETE TO "authenticated" USING ((("auth"."uid"() = "user_id") AND ("status" = 'draft'::"text")));
 
 
 
