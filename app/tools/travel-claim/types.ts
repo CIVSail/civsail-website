@@ -62,7 +62,7 @@ export interface TransportDetails {
   baggageCost?: number;
   /** Was baggage paid with GTCC? */
   baggagePaidWithGTCC?: boolean;
-  /** Has checked bags (affects waiting time for comp time) */
+  /** Has checked bags */
   hasCheckedBags?: boolean;
 }
 
@@ -101,10 +101,10 @@ export interface ItineraryLeg {
   arrivalDate: string;
   /** Arrival time (HH:MM) */
   arrivalTime: string;
-  /** Timezone offset of departure location (e.g., -5 for EST, -8 for PST) */
-  departureTimezone: number;
-  /** Timezone offset of arrival location */
-  arrivalTimezone: number;
+  /** Time zone name of departure location (e.g., America/New_York). Empty when unknown. */
+  departureTimezone: string;
+  /** Time zone name of arrival location. Empty when unknown. */
+  arrivalTimezone: string;
   /** How did you travel this leg? */
   transport: TransportDetails;
   /** Reason for this stop */
@@ -123,24 +123,12 @@ export interface ItineraryLeg {
   flightInfo?: string;
 }
 
-/** Helper to get full departure datetime string */
-export function getDepartureDateTime(leg: ItineraryLeg): string {
-  if (!leg.departureDate || !leg.departureTime) return '';
-  return `${leg.departureDate}T${leg.departureTime}`;
-}
-
-/** Helper to get full arrival datetime string */
-export function getArrivalDateTime(leg: ItineraryLeg): string {
-  if (!leg.arrivalDate || !leg.arrivalTime) return '';
-  return `${leg.arrivalDate}T${leg.arrivalTime}`;
-}
-
 // ============================================
 // COMP TIME CALCULATION TYPES
 // ============================================
 
+/** Hours for one leg, one wait between legs, or the whole trip */
 export interface CompTimeCalculation {
-  legId: string;
   /** Total actual travel time in hours */
   actualTravelTime: number;
   /** Hours during normal duty hours (0800-1630) - NOT creditable */
@@ -157,8 +145,8 @@ export interface CompTimeCalculation {
     mealPeriods: number;
     /** Excessive waiting time beyond "usual" */
     excessiveWaiting: number;
-    /** Normal commute time (if applicable) */
-    commuteTime: number;
+    /** Travel for leave */
+    leaveTravel: number;
     /** Masters/Chief Engineer 1-hour deduction */
     masterChiefDeduction: number;
   };
@@ -191,8 +179,6 @@ export interface TravelerInfo {
   isMasterOrChiefEngineer: boolean;
   /** Normal work schedule (e.g., "0800-1630") */
   workSchedule: string;
-  /** Normal commute time in minutes (for near CSU-E/W) */
-  normalCommuteMinutes?: number;
 }
 
 // ============================================
@@ -459,42 +445,47 @@ export const PURPOSE_OPTIONS = [
 // CONSTANTS - TIMEZONE OPTIONS
 // ============================================
 
-/** Comprehensive timezone list for worldwide travel */
-export const TIMEZONE_OPTIONS: { value: number; label: string; abbr: string }[] = [
+/**
+ * Comprehensive timezone list for worldwide travel
+ * Named zones include daylight saving time, which fixed offsets such as -5 do not.
+ */
+export const TIMEZONE_OPTIONS: { value: string; label: string }[] = [
   // US Timezones
-  { value: -10, label: 'Hawaii (HST)', abbr: 'HST' },
-  { value: -9, label: 'Alaska (AKST)', abbr: 'AKST' },
-  { value: -8, label: 'Pacific (PST)', abbr: 'PST' },
-  { value: -7, label: 'Mountain (MST)', abbr: 'MST' },
-  { value: -6, label: 'Central (CST)', abbr: 'CST' },
-  { value: -5, label: 'Eastern (EST)', abbr: 'EST' },
-  { value: -4, label: 'Atlantic (AST)', abbr: 'AST' },
-  
+  { value: 'America/New_York', label: 'Eastern (Norfolk, New York)' },
+  { value: 'America/Chicago', label: 'Central (Dallas, Chicago)' },
+  { value: 'America/Denver', label: 'Mountain (Denver)' },
+  { value: 'America/Phoenix', label: 'Arizona (no daylight saving)' },
+  { value: 'America/Los_Angeles', label: 'Pacific (San Diego, Seattle)' },
+  { value: 'America/Anchorage', label: 'Alaska (Anchorage)' },
+  { value: 'Pacific/Honolulu', label: 'Hawaii (Honolulu)' },
+  { value: 'America/Puerto_Rico', label: 'Atlantic (Puerto Rico)' },
+  { value: 'Pacific/Guam', label: 'Guam/Chamorro' },
+  { value: 'Pacific/Pago_Pago', label: 'American Samoa' },
+
   // Europe
-  { value: 0, label: 'GMT / UTC', abbr: 'GMT' },
-  { value: 1, label: 'Central European (CET)', abbr: 'CET' },
-  { value: 2, label: 'Eastern European (EET)', abbr: 'EET' },
-  { value: 3, label: 'Moscow (MSK)', abbr: 'MSK' },
-  
-  // Middle East
-  { value: 3.5, label: 'Iran (IRST)', abbr: 'IRST' },
-  { value: 4, label: 'Gulf (GST)', abbr: 'GST' },
-  { value: 4.5, label: 'Afghanistan (AFT)', abbr: 'AFT' },
-  
+  { value: 'UTC', label: 'GMT / UTC' },
+  { value: 'Europe/London', label: 'United Kingdom (London)' },
+  { value: 'Europe/Rome', label: 'Central European (Italy, Spain, Germany)' },
+  { value: 'Europe/Athens', label: 'Eastern European (Greece)' },
+  { value: 'Europe/Moscow', label: 'Moscow' },
+
+  // Middle East and Indian Ocean
+  { value: 'Asia/Bahrain', label: 'Bahrain/Djibouti' },
+  { value: 'Asia/Tehran', label: 'Iran' },
+  { value: 'Asia/Dubai', label: 'Gulf (UAE, Oman)' },
+  { value: 'Asia/Kabul', label: 'Afghanistan' },
+  { value: 'Indian/Chagos', label: 'Diego Garcia' },
+
   // Asia
-  { value: 5, label: 'Pakistan (PKT)', abbr: 'PKT' },
-  { value: 5.5, label: 'India (IST)', abbr: 'IST' },
-  { value: 7, label: 'Indochina (ICT)', abbr: 'ICT' },
-  { value: 8, label: 'China/Singapore (CST/SGT)', abbr: 'SGT' },
-  { value: 9, label: 'Japan/Korea (JST/KST)', abbr: 'JST' },
-  
+  { value: 'Asia/Karachi', label: 'Pakistan' },
+  { value: 'Asia/Kolkata', label: 'India' },
+  { value: 'Asia/Bangkok', label: 'Indochina (Thailand, Vietnam)' },
+  { value: 'Asia/Singapore', label: 'Singapore/Philippines/China' },
+  { value: 'Asia/Tokyo', label: 'Japan/Korea' },
+
   // Pacific
-  { value: 10, label: 'Guam/Chamorro (ChST)', abbr: 'ChST' },
-  { value: 11, label: 'Solomon Islands (SBT)', abbr: 'SBT' },
-  { value: 12, label: 'New Zealand (NZST)', abbr: 'NZST' },
-  
-  // Other US Territories
-  { value: -11, label: 'Samoa (SST)', abbr: 'SST' },
+  { value: 'Pacific/Guadalcanal', label: 'Solomon Islands' },
+  { value: 'Pacific/Auckland', label: 'New Zealand' },
 ];
 
 // ============================================
@@ -516,12 +507,12 @@ export function getTransportModeCode(type: TransportType): TransportMode {
 }
 
 /**
- * Get the "usual waiting time" allowed for a transport type
- * Based on MSC HR Advisory 2014-1
+ * Get the "usual waiting time" allowed before departing on a transport type
+ * Based on MSC HR Advisory 2014-1. The advisory allows 90 minutes for a domestic flight
+ * without checked bags, but Alec chose 2 hours for every domestic flight.
  */
 export function getUsualWaitingMinutes(
   transportType: TransportType, 
-  hasCheckedBags: boolean, 
   isInternational: boolean
 ): number {
   // Flight types
@@ -541,10 +532,7 @@ export function getUsualWaitingMinutes(
     if (isInternational) {
       return 180; // 3 hours for international
     }
-    if (hasCheckedBags) {
-      return 120; // 2 hours with checked bags
-    }
-    return 90; // 90 minutes domestic without bags
+    return 120; // 2 hours for domestic
   }
   
   return 0; // No waiting time for other transport types
