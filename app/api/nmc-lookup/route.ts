@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { NextRequest, NextResponse } from 'next/server';
 import { submitNMCForm } from '@/lib/utils/nmc-form';
+import { MMC_REF_NUMBER_LENGTH } from '@/lib/utils/mmc';
 
 /**
  * POST /api/nmc-lookup
@@ -42,6 +43,19 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    // Don't send the NMC a number that can't be right: the lookup would only
+    // fail, and the user would find out much later.
+    if (normalizedRefNumber.length !== MMC_REF_NUMBER_LENGTH) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: 'VALIDATION_ERROR',
+          error: `Reference numbers are ${MMC_REF_NUMBER_LENGTH} digits. Please check the number on your MMC.`,
+        },
+        { status: 400 }
+      );
+    }
     
     // Check if there's already a pending verification
     const { data: existingVerification } = await supabase
@@ -63,7 +77,7 @@ export async function POST(request: NextRequest) {
     // (NMC site down, ship WiFi drop), we say so right away instead of showing
     // "verifying..." for 48 hours: no reply email can arrive for a form that
     // was never submitted. Nothing is saved, so the user can simply retry.
-    const formResult = await submitNMCForm(lastName, refNumber, SEND_TO_EMAIL);
+    const formResult = await submitNMCForm(lastName, normalizedRefNumber, SEND_TO_EMAIL);
     if (!formResult.ok) {
       console.error('[nmc-lookup] NMC form submission failed:', formResult.error);
       return NextResponse.json(
