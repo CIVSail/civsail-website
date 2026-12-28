@@ -1,36 +1,36 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CIVSail
 
-## Getting Started
+Tools, guides and career resources for U.S. merchant mariners: [civsail.com](https://www.civsail.com).
 
-First, run the development server:
+Built with Next.js, Supabase and Vercel. Project context and engineering standards are in [CLAUDE.md](CLAUDE.md).
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Run it locally (with a test database)
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Local development uses **your own test Supabase project with made-up data**. The live database holds real mariners' records, so never point your local site at it.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. **Install.** Node 22 or newer, then:
+   ```bash
+   npm install
+   ```
+2. **Create a test Supabase project.** On your own Supabase account: New project, region **us-east-1** (same as live).
+3. **Build the database.** In the test project's **SQL Editor**, run these two files in order:
+   1. [`supabase/test-setup/schema.sql`](supabase/test-setup/schema.sql): tables, functions and security rules (no data)
+   2. [`supabase/test-setup/storage.sql`](supabase/test-setup/storage.sql): private file storage
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+   If `schema.sql` errors on `pgjwt`, delete that one `CREATE EXTENSION` line near the top and run it again (newer projects don't support it).
+4. **Add your keys.** Copy [`.env.example`](.env.example) to `.env.local` and fill in the two required values from the test project (**Connect → App Frameworks → Next.js**). Everything else is optional; a blank key only turns off that feature (maps, document reading, emails...).
+5. **Start the site:**
+   ```bash
+   npm run dev
+   ```
+   Open [http://localhost:3000](http://localhost:3000).
+6. **Make a test user.** New sign-ups are paused, so in the test project go to **Authentication → Users → Add user**, use a made-up email and tick **Auto Confirm User**. Then sign in at `/login`.
 
-## Learn More
+**Expected on a fresh test database:** the ports page shows 0 ports and the map errors without a Mapbox key. That's normal: the test database starts empty.
 
-To learn more about Next.js, take a look at the following resources:
+## Working on the code
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Branch from `dev` and open pull requests into `dev`. Never push to `main`: it deploys the live site.
+- Use made-up data only. Keep keys and real documents out of the repo and chat.
+- Database and security changes on the live project need Alec's approval.
+- Keep `supabase/test-setup/schema.sql` in step with live: when a live change lands, update the file in the same pull request.
