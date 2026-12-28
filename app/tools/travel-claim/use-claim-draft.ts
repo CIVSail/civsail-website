@@ -190,5 +190,18 @@ export function useClaimDraft(
     window.location.reload();
   };
 
-  return { checking, found, notice, resumed, hasEdited, status, markEdited, resume, discard };
+  /** Removes the draft of a claim that is now final. Returns false if the account still has it. */
+  const finish = async (finalUserId: string): Promise<boolean> => {
+    deleting.current = true;
+    deleteBrowserDraft();
+    try {
+      await saves.current;
+      await deleteAccountDraft(createClient(), finalUserId, accountVersions.current);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  return { checking, found, notice, resumed, hasEdited, status, markEdited, resume, discard, finish };
 }

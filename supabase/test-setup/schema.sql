@@ -970,7 +970,7 @@ CREATE TABLE IF NOT EXISTS "public"."travel_claims" (
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "form_data" "jsonb",
-    CONSTRAINT "travel_claims_status_check" CHECK (("status" = ANY (ARRAY['draft'::"text", 'submitted'::"text", 'archived'::"text"])))
+    CONSTRAINT "travel_claims_status_check" CHECK (("status" = ANY (ARRAY['draft'::"text", 'submitted'::"text", 'archived'::"text", 'final'::"text"])))
 );
 
 
@@ -1764,6 +1764,10 @@ CREATE POLICY "Users can insert own training certificates" ON "public"."training
 
 
 
+CREATE POLICY "Users can delete own final travel claims" ON "public"."travel_claims" FOR DELETE TO "authenticated" USING ((("auth"."uid"() = "user_id") AND ("status" = 'final'::"text")));
+
+
+
 CREATE POLICY "Users can delete own travel claim drafts" ON "public"."travel_claims" FOR DELETE TO "authenticated" USING ((("auth"."uid"() = "user_id") AND ("status" = 'draft'::"text")));
 
 
@@ -1812,7 +1816,7 @@ CREATE POLICY "Users can update own training certificates" ON "public"."training
 
 
 
-CREATE POLICY "Users can update own travel claims" ON "public"."travel_claims" FOR UPDATE USING (("auth"."uid"() = "user_id"));
+CREATE POLICY "Users can update own travel claims" ON "public"."travel_claims" FOR UPDATE TO "authenticated" USING ((("auth"."uid"() = "user_id") AND ("status" = 'draft'::"text"))) WITH CHECK (("auth"."uid"() = "user_id"));
 
 
 

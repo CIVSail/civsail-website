@@ -7,12 +7,22 @@ interface SaveToAccountProps {
   storageFolder: string;
   formLabel: string;
   generatePdf?: () => Promise<Blob | Uint8Array>;
+  buttonText?: string;
+  disabled?: boolean;
+  /** Asked before saving */
+  confirmMessage?: string;
+  /** Runs once the PDF is stored. If it fails, the PDF is removed again. */
+  onUploaded?: (userId: string, path: string) => Promise<void>;
 }
 
 export default function SaveToAccount({
   storageFolder,
   formLabel,
   generatePdf,
+  buttonText = `Save ${formLabel} to My Account`,
+  disabled = false,
+  confirmMessage,
+  onUploaded,
 }: SaveToAccountProps) {
   const [user, setUser] = useState<{
     id: string;
@@ -75,9 +85,17 @@ export default function SaveToAccount({
 
       if (error) throw error;
 
+      try {
+        await onUploaded?.(userId, path);
+      } catch (err) {
+        await supabase.storage.from('documents').remove([path]);
+        throw err;
+      }
+
+      // Anyone with this link can open the form, so it only works for an hour
       const { data: signedData } = await supabase.storage
         .from('documents')
-        .createSignedUrl(path, 31536000);
+        .createSignedUrl(path, 3600);
 
       if (signedData?.signedUrl) {
         window.open(signedData.signedUrl, '_blank');
@@ -92,6 +110,7 @@ export default function SaveToAccount({
   };
 
   const handleButtonClick = () => {
+    if (confirmMessage && !confirm(confirmMessage)) return;
     if (user) {
       performSave(user.id);
     } else {
@@ -190,7 +209,7 @@ export default function SaveToAccount({
     <>
       <button
         onClick={handleButtonClick}
-        disabled={saving}
+        disabled={saving || disabled}
         className="inline-flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-medium rounded-lg transition-all"
       >
         {saving ? (
@@ -199,7 +218,7 @@ export default function SaveToAccount({
             Saving...
           </>
         ) : (
-          <span>Save {formLabel} to My Account</span>
+          <span>{buttonText}</span>
         )}
       </button>
 
