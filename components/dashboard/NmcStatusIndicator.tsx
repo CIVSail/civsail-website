@@ -11,7 +11,7 @@
  *   verified        — Credentials populated successfully
  *   verified_needs_review — Dates from NMC differ from what user entered; needs review
  *   timeout         — 48-hour window passed without a response; user can retry
- *   not_started     — User has an MMC ref number but hasn't triggered lookup yet
+ *   not_started     — Lookup never started, e.g. the NMC couldn't be reached during setup
  *   not_applicable  — User has no MMC; safe to show empty state guidance instead
  */
 'use client';
@@ -35,6 +35,8 @@ export default function NmcStatusIndicator({
   onVerified,
 }: NmcStatusIndicatorProps) {
   const [status, setStatus] = useState(initialStatus);
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState('');
   const supabase = createClient();
 
   // Subscribe to real-time updates on the nmc_verifications table for this user.
@@ -75,20 +77,64 @@ export default function NmcStatusIndicator({
 
   async function handleRetry() {
     if (!refNumber) return;
+    setRetrying(true);
+    setRetryError('');
 
-    const res = await fetch('/api/nmc-lookup', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        refNumber,
-        lastName,
-        verificationType: 're-verification',
-      }),
-    });
+    try {
+      const res = await fetch('/api/nmc-lookup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          refNumber,
+          lastName,
+          verificationType: 're-verification',
+        }),
+      });
 
-    if (res.ok) {
-      setStatus('pending');
+      if (res.ok) {
+        setStatus('pending');
+      } else {
+        const body = await res.json().catch(() => null);
+        setRetryError(
+          body?.error && typeof body.error === 'string' && res.status === 502
+            ? body.error
+            : "Verification couldn't be started. Please try again in a few minutes."
+        );
+      }
+    } catch {
+      setRetryError(
+        "Couldn't connect. Check your internet connection and try again."
+      );
+    } finally {
+      setRetrying(false);
     }
+  }
+
+  // Shared by the "didn't work" states: retry, an error if it fails again,
+  // and a fallback so a failed lookup never leaves the user stuck.
+  function renderRetry(label: string, buttonClass: string) {
+    return (
+      <>
+        {refNumber && (
+          <button
+            onClick={handleRetry}
+            disabled={retrying}
+            className={`text-xs px-3 py-1.5 text-white rounded-lg transition-colors disabled:opacity-50 ${buttonClass}`}
+          >
+            {retrying ? 'Starting…' : label}
+          </button>
+        )}
+        {retryError && (
+          <p className="text-xs text-red-700 mt-2" role="alert">
+            {retryError}
+          </p>
+        )}
+        <p className="text-xs text-gray-600 mt-2">
+          You can also add your credential expiration dates yourself under{' '}
+          <span className="font-medium">Personal Info → Credential Expirations</span>.
+        </p>
+      </>
+    );
   }
 
   if (status === 'not_applicable' || !status) return null;
@@ -150,16 +196,10 @@ export default function NmcStatusIndicator({
           <p className="text-xs text-red-700 mt-1 mb-3">
             This is usually a mismatch between the reference number or last name
             and what&apos;s on file with the NMC. Double-check that your last
-            name matches your MMC exactly.
+            name matches your MMC exactly. You can fix either one under
+            Personal Info.
           </p>
-          {refNumber && (
-            <button
-              onClick={handleRetry}
-              className="text-xs px-3 py-1.5 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
-            >
-              Retry Verification
-            </button>
-          )}
+          {renderRetry('Retry Verification', 'bg-red-600 hover:bg-red-700')}
         </div>
       </div>
     );
@@ -171,16 +211,14 @@ export default function NmcStatusIndicator({
         <span className="text-gray-400 text-xl shrink-0">○</span>
         <div>
           <p className="text-sm font-medium text-gray-700">
-            NMC verification not yet started.
+            Your NMC verification hasn&apos;t started yet.
           </p>
-          {refNumber && (
-            <button
-              onClick={handleRetry}
-              className="text-xs mt-2 px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-            >
-              Start Verification
-            </button>
-          )}
+          <p className="text-xs text-gray-600 mt-1 mb-3">
+            {refNumber
+              ? "If you entered your reference number during setup, we may not have been able to reach the National Maritime Center. Try again below."
+              : 'Add your MMC reference number under Personal Info to start verification.'}
+          </p>
+          {renderRetry('Start Verification', 'bg-blue-600 hover:bg-blue-700')}
         </div>
       </div>
     );

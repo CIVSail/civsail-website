@@ -59,6 +59,24 @@ export async function POST(request: NextRequest) {
       });
     }
     
+    // Send the NMC credential verification form first. If it can't be sent
+    // (NMC site down, ship WiFi drop), we say so right away instead of showing
+    // "verifying..." for 48 hours: no reply email can arrive for a form that
+    // was never submitted. Nothing is saved, so the user can simply retry.
+    const formResult = await submitNMCForm(lastName, refNumber, SEND_TO_EMAIL);
+    if (!formResult.ok) {
+      console.error('[nmc-lookup] NMC form submission failed:', formResult.error);
+      return NextResponse.json(
+        {
+          ok: false,
+          code: 'NMC_UNAVAILABLE',
+          error:
+            "We couldn't reach the National Maritime Center right now. Please try again in a few minutes.",
+        },
+        { status: 502 }
+      );
+    }
+
     // Create new verification request
     const { data: verification, error: insertError } = await supabase
       .from('nmc_verifications')
@@ -91,14 +109,6 @@ export async function POST(request: NextRequest) {
       })
       .eq('user_id', user.id);
     
-    // Submit the NMC credential verification form automatically.
-    // Non-fatal: the pending record is already in the DB, so the cron job
-    // will still pick up the email whenever the submission eventually succeeds.
-    const formResult = await submitNMCForm(lastName, refNumber, SEND_TO_EMAIL);
-    if (!formResult.ok) {
-      console.error('[nmc-lookup] NMC form submission failed:', formResult.error);
-    }
-
     return NextResponse.json({
       ok: true,
       message: 'Verification requested. We\'ll check for your credentials in the next few minutes.',
