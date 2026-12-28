@@ -3,7 +3,7 @@
  * The Expenses step, the Review step and the DD 1351-2 all use these, so they always match.
  */
 
-import { AdditionalExpense, TravelClaimForm, TRANSPORT_OPTIONS } from './types';
+import { AdditionalExpense, ReceiptItem, TravelClaimForm, TRANSPORT_OPTIONS } from './types';
 
 /** Fares, tickets and bag fees entered on the itinerary, as expense lines. */
 export function getItineraryExpenses(formData: TravelClaimForm): AdditionalExpense[] {
@@ -53,3 +53,9 @@ export function calculateGtccTotal(formData: TravelClaimForm): number {
     .reduce((sum, leg) => sum + (leg.delayHotelCost ?? 0), 0);
   return expenses + hotels;
 }
+
+// The id ties an expense to its receipt, so a receipt can only be added once.
+export const receiptExpenseId = (receiptId: string) => `exp-${receiptId}`;
+
+export const isReceiptOnClaim = (formData: TravelClaimForm, receipt: ReceiptItem) =>
+  formData.additionalExpenses.some((exp) => exp.id === receiptExpenseId(receipt.id));
