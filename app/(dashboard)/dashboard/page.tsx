@@ -13,6 +13,7 @@ import NmcStatusIndicator from '@/components/dashboard/NmcStatusIndicator';
 import SeaServiceEntryModal from '@/components/dashboard/SeaServiceEntryModal';
 import PDFRejectionModal from '@/components/dashboard/PDFRejectionModal';
 import SectorSelect from '@/components/onboarding/SectorSelect';
+import CareerTrackSelect from '@/components/onboarding/CareerTrackSelect';
 import type { SeaServicePeriod } from '@/types/sea-service';
 import { CareerPathView } from '@/components/career-navigator/CareerPathView';
 import { isMscSector, type Sector } from '@/lib/constants/sectors';
@@ -1030,7 +1031,7 @@ export default function DashboardPage() {
 
               {/* Sector / Career Setting */}
               <div className="bg-white rounded-2xl shadow-lg p-6">
-                <h2 className="text-2xl font-semibold mb-1">Maritime Sector</h2>
+                <h2 className="text-2xl font-semibold mb-1">Sector &amp; Career Track</h2>
                 <p className="text-sm text-gray-500 mb-5">
                   Your sector determines which tools and content are shown on
                   your dashboard. Changing it takes effect immediately — no
@@ -1046,6 +1047,25 @@ export default function DashboardPage() {
                       await handleUpdateField('sector', newSector);
                     }}
                   />
+                </div>
+                <div className="mt-4 max-w-sm">
+                  <label
+                    htmlFor="settings_career_track"
+                    className="block text-sm font-medium text-gray-700 mb-2"
+                  >
+                    Career Track
+                  </label>
+                  <CareerTrackSelect
+                    id="settings_career_track"
+                    value={profile.career_track || ''}
+                    onChange={(track) =>
+                      handleUpdateField('career_track', track)
+                    }
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    The department you&apos;re working toward. Pick &quot;Not
+                    Sure Yet&quot; if you haven&apos;t decided.
+                  </p>
                 </div>
                 {profile.sector === 'civmar' && (
                   <div className="mt-4 max-w-sm">
