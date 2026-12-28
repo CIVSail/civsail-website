@@ -14,7 +14,7 @@ import SeaServiceEntryModal from '@/components/dashboard/SeaServiceEntryModal';
 import PDFRejectionModal from '@/components/dashboard/PDFRejectionModal';
 import SectorSelect from '@/components/onboarding/SectorSelect';
 import type { SeaServicePeriod } from '@/types/sea-service';
-import CareerPathPage from '@/app/(dashboard)/career-path/page';
+import { CareerPathView } from '@/components/career-navigator/CareerPathView';
 import { isMscSector, type Sector } from '@/lib/constants/sectors';
 import {
   CAREER_GOAL_ARCHETYPES,
@@ -844,7 +844,7 @@ export default function DashboardPage() {
           {/* Career Path Tab */}
           {activeTab === 'careerPath' && (
             <div>
-              <CareerPathPage />
+              <CareerPathView onSetGoal={() => setActiveTab('info')} />
             </div>
           )}
           {/* MSC Tools Tab — civmar only */}
