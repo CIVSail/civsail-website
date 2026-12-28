@@ -58,15 +58,14 @@ import {
   TIMEZONE_OPTIONS,
   getLocationLabel,
   getLocationPlaceholder,
-  getDepartureDateTime,
-  getArrivalDateTime,
 } from './types';
 
 import {
   calculateAllCompTime,
   formatHoursDisplay,
   formatDecimalHours,
-  isTravelEligibleForCompTime,
+  calculateTotalTravelTime,
+  isWaitingStop,
 } from './comp-time-utils';
 import { calculateGtccTotal, getClaimExpenses, getItineraryExpenses } from './expense-utils';
 
@@ -369,10 +368,10 @@ function getTransportIcon(type: TransportType): React.ReactNode {
 interface DateTimePickerProps {
   dateValue: string;
   timeValue: string;
-  timezoneValue: number;
+  timezoneValue: string;
   onDateChange: (date: string) => void;
   onTimeChange: (time: string) => void;
-  onTimezoneChange: (tz: number) => void;
+  onTimezoneChange: (tz: string) => void;
   dateLabel: string;
   timeLabel: string;
   id: string;
@@ -440,11 +439,8 @@ function DateTimePicker({
         <Select
           id={`${id}-tz`}
           value={timezoneValue}
-          onChange={(v) => onTimezoneChange(parseFloat(v))}
-          options={TIMEZONE_OPTIONS.map((tz) => ({
-            value: tz.value,
-            label: `${tz.label} (UTC${tz.value >= 0 ? '+' : ''}${tz.value})`,
-          }))}
+          onChange={onTimezoneChange}
+          options={TIMEZONE_OPTIONS}
         />
       </div>
     </div>
@@ -454,6 +450,9 @@ function DateTimePicker({
 // ============================================
 // MAIN COMPONENT
 // ============================================
+
+/** Starting time zone for the first leg. MSC's main office is in Norfolk. */
+const DEFAULT_TIMEZONE = 'America/New_York';
 
 export default function TravelClaimGenerator() {
   // Wizard state
@@ -507,7 +506,6 @@ export default function TravelClaimGenerator() {
       zip: '',
       isMasterOrChiefEngineer: false,
       workSchedule: '0800-1630',
-      normalCommuteMinutes: 30,
     },
     tripStart: { type: 'HOR', details: '' },
     tripEnd: { type: 'Airport', details: '' },
@@ -532,9 +530,11 @@ export default function TravelClaimGenerator() {
     async function loadPositions() {
     try {
       const client = createPayClient();
-      const { data: jobsData } = await client
+      const { data: jobsData, error: jobsError } = await client
         .from('jobs')
         .select('"Position Title"');
+      // Supabase returns errors instead of throwing them, so the fallback below needs this
+      if (jobsError) throw jobsError;
       
       if (jobsData) {
         setPositions(jobsData.map((j: { 'Position Title': string }) => j['Position Title']));
@@ -678,8 +678,8 @@ export default function TravelClaimGenerator() {
       departureTime: '',
       arrivalDate: '',
       arrivalTime: '',
-      departureTimezone: -5,
-      arrivalTimezone: -5,
+      departureTimezone: DEFAULT_TIMEZONE,
+      arrivalTimezone: DEFAULT_TIMEZONE,
       transport: { type: 'govt-ticket-flight' },
       reason: 'TDY_STATION',
       isFlight: true,
@@ -720,8 +720,8 @@ export default function TravelClaimGenerator() {
       departureTime: '',
       arrivalDate: '',
       arrivalTime: '',
-      departureTimezone: firstLeg ? firstLeg.departureTimezone : -5,
-      arrivalTimezone: firstLeg ? firstLeg.departureTimezone : -5,
+      departureTimezone: firstLeg ? firstLeg.departureTimezone : DEFAULT_TIMEZONE,
+      arrivalTimezone: firstLeg ? firstLeg.departureTimezone : DEFAULT_TIMEZONE,
       transport: { type: 'govt-ticket-flight' },
       reason: firstLeg ? 'CATCH_FLIGHT' : 'TDY_STATION',
       isFlight: true,
@@ -745,8 +745,8 @@ export default function TravelClaimGenerator() {
       departureTime: '',
       arrivalDate: '',
       arrivalTime: '',
-      departureTimezone: lastLeg ? lastLeg.arrivalTimezone : -5,
-      arrivalTimezone: lastLeg ? lastLeg.arrivalTimezone : -5,
+      departureTimezone: lastLeg ? lastLeg.arrivalTimezone : DEFAULT_TIMEZONE,
+      arrivalTimezone: lastLeg ? lastLeg.arrivalTimezone : DEFAULT_TIMEZONE,
       transport: { type: 'govt-ticket-flight' },
       reason: 'FINAL_DESTINATION',
       isFlight: true,
@@ -780,8 +780,8 @@ export default function TravelClaimGenerator() {
       departureTime: '',
       arrivalDate: '',
       arrivalTime: '',
-      departureTimezone: prevLeg ? prevLeg.arrivalTimezone : -5,
-      arrivalTimezone: nextLeg ? nextLeg.departureTimezone : -5,
+      departureTimezone: prevLeg ? prevLeg.arrivalTimezone : DEFAULT_TIMEZONE,
+      arrivalTimezone: nextLeg ? nextLeg.departureTimezone : DEFAULT_TIMEZONE,
       transport: { type: 'govt-ticket-flight' },
       reason: 'WAITING_TRANSPORT',
       isFlight: true,
@@ -796,6 +796,17 @@ export default function TravelClaimGenerator() {
     });
     setEditingLegId(newLeg.id);
   };
+
+  const legNumbersWhere = (matches: (leg: ItineraryLeg) => boolean) =>
+    formData.itinerary.flatMap((leg, index) => (matches(leg) ? [index + 1] : []));
+
+  const legsWithoutTimezone = legNumbersWhere(
+    (leg) => !leg.departureTimezone || !leg.arrivalTimezone
+  );
+
+  /** "leg 2" or "legs 2, 3" */
+  const formatLegList = (legNumbers: number[]) =>
+    `${legNumbers.length === 1 ? 'leg' : 'legs'} ${legNumbers.join(', ')}`;
 
   const deleteLeg = (legId: string) => {
     setFormData({
@@ -1886,6 +1897,17 @@ export default function TravelClaimGenerator() {
         </p>
       </InfoBox>
 
+      {uploadStatus.itinerary === 'ready' && formData.itinerary.length > 0 && (
+        <InfoBox type="warning">
+          <p>
+            Check the time zones we filled in from your itinerary. They are set by state, and
+            comp time depends on them.
+            {legsWithoutTimezone.length > 0 &&
+              ` We couldn't tell the time zone for ${formatLegList(legsWithoutTimezone)}, so please choose it.`}
+          </p>
+        </InfoBox>
+      )}
+
       <button
         onClick={addLegToStart}
         className="w-full py-4 border-2 border-dashed border-violet-300 rounded-xl text-violet-600 hover:bg-violet-50 hover:border-violet-400 transition-all flex items-center justify-center gap-2"
@@ -2775,6 +2797,18 @@ export default function TravelClaimGenerator() {
   // STEP 4: COMP TIME
   // ============================================
 
+  /** Without this, a missing time or a wrong time zone would quietly lower the comp time */
+  const renderUncountedLegs = () => {
+    const uncounted = legNumbersWhere((leg) => calculateTotalTravelTime(leg) === 0);
+    if (uncounted.length === 0) return null;
+    return (
+      <InfoBox type="warning">
+        No comp time is counted for {formatLegList(uncounted)}. On the Itinerary step, check that
+        the dates, times and time zones are filled in, and that you arrive after you depart.
+      </InfoBox>
+    );
+  };
+
   const renderCompTimeStep = () => {
     if (formData.itinerary.length === 0) {
       return (
@@ -2784,13 +2818,36 @@ export default function TravelClaimGenerator() {
       );
     }
 
-    const { calculations, totals } = calculateAllCompTime(
+    const { calculations, waits, totals } = calculateAllCompTime(
       formData.itinerary,
       formData.traveler
     );
+    const placeName = (place: ItineraryLeg['to']) => place.details || getLocationLabel(place.type);
+
+    // One row per leg, with the wait before it when there is one
+    const breakdown = formData.itinerary.flatMap((leg, index) => {
+      const wait = waits[index];
+      const legRow = {
+        key: leg.id,
+        badge: <>{index + 1}</>,
+        title: `${placeName(leg.from)} → ${placeName(leg.to)}`,
+        calc: calculations[index],
+      };
+      if (!wait) return [legRow];
+      const waitRow = {
+        key: `wait-${leg.id}`,
+        badge: <Clock className="w-4 h-4" />,
+        title: `Wait at ${placeName(formData.itinerary[index - 1].to)}`,
+        calc: wait,
+      };
+      return [waitRow, legRow];
+    });
+    const stays = formData.itinerary.slice(0, -1).filter((leg) => !isWaitingStop(leg));
 
     return (
       <div className="space-y-6">
+        {renderUncountedLegs()}
+
         {/* Summary Cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="bg-white rounded-xl p-4 border border-gray-100 shadow-sm">
@@ -2826,20 +2883,13 @@ export default function TravelClaimGenerator() {
           icon={<Clock className="w-5 h-5 text-violet-600" />}
         >
           <div className="space-y-4">
-            {formData.itinerary.map((leg, index) => {
-              const calc = calculations[index];
-              if (!calc) return null;
-
-              return (
-                <div key={leg.id} className="p-4 bg-gray-50 rounded-lg">
+            {breakdown.map(({ key, badge, title, calc }) => (
+                <div key={key} className="p-4 bg-gray-50 rounded-lg">
                   <div className="flex items-center gap-2 mb-3">
-                    <span className="w-6 h-6 rounded-full bg-violet-100 text-violet-600 flex items-center justify-center text-sm font-medium">
-                      {index + 1}
+                    <span className="w-6 h-6 shrink-0 rounded-full bg-violet-100 text-violet-600 flex items-center justify-center text-sm font-medium">
+                      {badge}
                     </span>
-                    <span className="font-medium text-gray-900">
-                      {leg.from.details || leg.from.type} →{' '}
-                      {leg.to.details || leg.to.type}
-                    </span>
+                    <span className="font-medium text-gray-900">{title}</span>
                   </div>
                   <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm">
                     <div>
@@ -2874,8 +2924,14 @@ export default function TravelClaimGenerator() {
                     </div>
                   </div>
                 </div>
-              );
-            })}
+            ))}
+            {stays.map((leg) => (
+              <p key={`stay-${leg.id}`} className="text-sm text-gray-600">
+                Time at {placeName(leg.to)} isn&apos;t counted as a wait, because the reason for
+                that stop is &quot;
+                {STOP_REASON_OPTIONS.find((o) => o.value === leg.reason)?.label}&quot;.
+              </p>
+            ))}
           </div>
         </SectionCard>
 
@@ -2887,23 +2943,33 @@ export default function TravelClaimGenerator() {
           <div className="text-sm text-gray-600 space-y-2">
             <p>
               • <strong>Creditable time:</strong> Travel outside normal duty
-              hours (0800-1630)
+              hours (0800-1630). Duty hours are the same on weekends and
+              holidays.
             </p>
             <p>
-              • <strong>Waiting time:</strong> Train/Bus: 60 min, Domestic
-              flight (no bags): 90 min, With bags: 2 hrs, International: 3 hrs
+              • <strong>Time zone:</strong> The first departure&apos;s time zone
+              is used for the whole trip.
+            </p>
+            <p>
+              • <strong>Waiting time:</strong> Counts up to 2 hours before a
+              domestic flight, 3 hours before an international flight, or 1 hour
+              before a train or bus.
             </p>
             <p>
               • <strong>Meal deduction:</strong> 30 minutes per 6 hours of
-              travel
+              travel, counted on each leg separately.
             </p>
             <p>
               • <strong>Masters/Chief Engineers:</strong> Deduct 1 hour per
-              travel day
+              travel day, however many legs that day has.
             </p>
             <p>
-              • <strong>Rounding:</strong> Fractions rounded down to nearest 6
-              minutes (0.1 hour)
+              • <strong>Leave:</strong> Travel to a leave stop doesn&apos;t earn
+              comp time.
+            </p>
+            <p>
+              • <strong>Rounding:</strong> Each leg and wait is rounded down to
+              6 minutes (0.1 hour).
             </p>
           </div>
         </SectionCard>
@@ -3096,6 +3162,7 @@ export default function TravelClaimGenerator() {
           title="Comp Time Summary"
           icon={<Clock className="w-5 h-5 text-violet-600" />}
         >
+          {renderUncountedLegs()}
           <div className="flex items-center justify-between">
             <p className="text-gray-600">Total Comp Time to be Requested:</p>
             <p className="text-3xl font-bold text-violet-600">
@@ -3135,7 +3202,9 @@ export default function TravelClaimGenerator() {
           </div>
 
           <p className="text-sm text-gray-500 text-center">
-            Both forms will be downloaded to your device.
+            {totals.compTimeRequested > 0
+              ? 'Both forms will be downloaded to your device.'
+              : "Only the DD 1351-2 will be downloaded. There is no comp time to request, so you don't need the comp time form."}
             <br />
             Submit to MSC Travel (N842) with required receipts.
           </p>

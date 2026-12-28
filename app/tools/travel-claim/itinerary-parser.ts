@@ -3,6 +3,7 @@
  * Parse itinerary legs from OCR text.
  */
 
+import { calculateStopHours } from './comp-time-utils';
 import { ItineraryLeg, LocationType, StopReason, TransportType } from './types';
 
 interface ParsedPoint {
@@ -10,6 +11,7 @@ interface ParsedPoint {
   state?: string;
   date?: string;
   time?: string;
+  flightInfo?: string;
 }
 
 export interface ParsedItineraryResult {
@@ -95,62 +97,71 @@ function parseLocationLine(line: string): ParsedPoint | null {
   return { city, state };
 }
 
-function inferTimezoneOffset(state?: string): number {
-  const stateOffsetMap: Record<string, number> = {
-    AL: -6,
-    AK: -9,
-    AZ: -7,
-    AR: -6,
-    CA: -8,
-    CO: -7,
-    CT: -5,
-    DC: -5,
-    DE: -5,
-    FL: -5,
-    GA: -5,
-    HI: -10,
-    IA: -6,
-    ID: -7,
-    IL: -6,
-    IN: -5,
-    KS: -6,
-    KY: -5,
-    LA: -6,
-    MA: -5,
-    MD: -5,
-    ME: -5,
-    MI: -5,
-    MN: -6,
-    MO: -6,
-    MS: -6,
-    MT: -7,
-    NC: -5,
-    ND: -6,
-    NE: -6,
-    NH: -5,
-    NJ: -5,
-    NM: -7,
-    NV: -8,
-    NY: -5,
-    OH: -5,
-    OK: -6,
-    OR: -8,
-    PA: -5,
-    RI: -5,
-    SC: -5,
-    SD: -6,
-    TN: -6,
-    TX: -6,
-    UT: -7,
-    VA: -5,
-    VT: -5,
-    WA: -8,
-    WI: -6,
-    WV: -5,
-    WY: -7,
+/**
+ * Time zone for a U.S. state or territory. Empty when it isn't one, so the user is asked to
+ * choose instead of getting a wrong guess overseas.
+ *
+ * shortcut: one zone per state, so places like Pensacola, FL are wrong. The Itinerary step asks
+ * the user to check. Look up airports instead if that comes up often.
+ */
+function inferTimezone(state?: string): string {
+  const stateZones: Record<string, string> = {
+    AL: 'America/Chicago',
+    AK: 'America/Anchorage',
+    AZ: 'America/Phoenix',
+    AR: 'America/Chicago',
+    CA: 'America/Los_Angeles',
+    CO: 'America/Denver',
+    CT: 'America/New_York',
+    DC: 'America/New_York',
+    DE: 'America/New_York',
+    FL: 'America/New_York',
+    GA: 'America/New_York',
+    GU: 'Pacific/Guam',
+    HI: 'Pacific/Honolulu',
+    IA: 'America/Chicago',
+    ID: 'America/Denver',
+    IL: 'America/Chicago',
+    IN: 'America/New_York',
+    KS: 'America/Chicago',
+    KY: 'America/New_York',
+    LA: 'America/Chicago',
+    MA: 'America/New_York',
+    MD: 'America/New_York',
+    ME: 'America/New_York',
+    MI: 'America/New_York',
+    MN: 'America/Chicago',
+    MO: 'America/Chicago',
+    MS: 'America/Chicago',
+    MT: 'America/Denver',
+    NC: 'America/New_York',
+    ND: 'America/Chicago',
+    NE: 'America/Chicago',
+    NH: 'America/New_York',
+    NJ: 'America/New_York',
+    NM: 'America/Denver',
+    NV: 'America/Los_Angeles',
+    NY: 'America/New_York',
+    OH: 'America/New_York',
+    OK: 'America/Chicago',
+    OR: 'America/Los_Angeles',
+    PA: 'America/New_York',
+    PR: 'America/Puerto_Rico',
+    RI: 'America/New_York',
+    SC: 'America/New_York',
+    SD: 'America/Chicago',
+    TN: 'America/Chicago',
+    TX: 'America/Chicago',
+    UT: 'America/Denver',
+    VA: 'America/New_York',
+    VT: 'America/New_York',
+    WA: 'America/Los_Angeles',
+    WI: 'America/Chicago',
+    WV: 'America/New_York',
+    WY: 'America/Denver',
   };
 
-  return state ? stateOffsetMap[state] ?? -5 : -5;
+  return (state && stateZones[state]) || '';
 }
 
 function inferTransportType(text: string): TransportType {
@@ -185,14 +196,13 @@ function buildLeg(
   receiptIndex: number,
   legIndex: number,
   isLastLeg: boolean,
-  transportType: TransportType,
-  flightInfo?: string
+  transportType: TransportType
 ): ItineraryLeg {
   const fromDetails = from.state ? `${from.city}, ${from.state}` : from.city;
   const toDetails = to.state ? `${to.city}, ${to.state}` : to.city;
   const reason: StopReason = isLastLeg ? 'TDY_STATION' : 'LAYOVER';
-  const departureTimezone = inferTimezoneOffset(from.state);
-  const arrivalTimezone = inferTimezoneOffset(to.state);
+  const departureTimezone = inferTimezone(from.state);
+  const arrivalTimezone = inferTimezone(to.state);
 
   return {
     id: `leg-ocr-${Date.now()}-${receiptIndex}-${legIndex}`,
@@ -208,7 +218,7 @@ function buildLeg(
     reason,
     isFlight: true,
     isInternational: false,
-    flightInfo,
+    flightInfo: from.flightInfo,
   };
 }
 
@@ -225,9 +235,12 @@ export function parseItineraryFromOcrText(
   const notes: string[] = [];
   let mode: 'departure' | 'arrival' | null = null;
   const tripDate = extractTripDate(lines);
+  let nextFlight: string | undefined;
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
+    // Itineraries print each flight number above its departure
+    nextFlight = extractFlightInfo(line) ?? nextFlight;
     if (line.toUpperCase() === 'DEPARTURE') {
       mode = 'departure';
       continue;
@@ -252,7 +265,10 @@ export function parseItineraryFromOcrText(
           ...location,
           date: dateTime.date,
           time: dateTime.time,
+          flightInfo: mode === 'departure' ? nextFlight : undefined,
         });
+        // Used once, so a flight whose number can't be read is left blank, not given the last one
+        if (mode === 'departure') nextFlight = undefined;
         mode = null;
       }
     }
@@ -275,11 +291,15 @@ export function parseItineraryFromOcrText(
         receiptIndex,
         i / 2,
         i + 2 >= points.length,
-        transportType,
-        flightInfo
+        transportType
       )
     );
   }
+
+  // A day or more between flights is time at a duty station, not a layover
+  legs.slice(1).forEach((leg, i) => {
+    if (calculateStopHours(legs[i], leg) >= 24) legs[i].reason = 'TDY_STATION';
+  });
 
   return { legs, notes, flightInfo };
 }

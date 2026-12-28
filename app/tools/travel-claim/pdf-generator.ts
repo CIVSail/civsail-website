@@ -3,13 +3,12 @@
  * Uses pdf-lib to fill DD 1351-2 and Comp Time for Travel forms
  */
 
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFName } from 'pdf-lib';
 import {
+  CompTimeCalculation,
   TravelClaimForm,
   getTransportModeCode,
-  getDepartureDateTime,
   getStopReasonCode,
-  getArrivalDateTime,
   ItineraryLeg,
   Location,
 } from './types';
@@ -17,7 +16,7 @@ import {
   calculateAllCompTime,
   formatDecimalHours,
   calculateTotalTravelTime,
-  calculateDutyHours,
+  toTripClock,
 } from './comp-time-utils';
 import { calculateGtccTotal, getClaimExpenses } from './expense-utils';
 
@@ -344,242 +343,52 @@ export async function generateDD1351PDF(
 // COMP TIME PDF GENERATION
 // ============================================
 
+/** The form has 14 itinerary rows: one to depart and one to arrive for each leg */
+const COMP_TIME_LEGS_PER_PAGE = 7;
+
+/** Block 9c, top to bottom. The first and last boxes are one row tall, the others two. */
+const COMP_TIME_PLACE_FIELDS = [
+  'Text_35',
+  'Text_37',
+  'Text_38',
+  'Text_39',
+  'Text_40',
+  'Text_41',
+  'Text_42',
+  'Text_36',
+];
+
+/** Columns 10a to 10d count down 14 rows and then the totals. Column 10e has no total box. */
+const COMP_TIME_TOTALS_ROW = 14;
+
 /**
  * Generate Comp Time for Travel Request PDF
- * Field mappings based on actual PDF form structure
+ * @returns null when there is no comp time to request, so the form isn't needed
  */
 export async function generateCompTimePDF(
   formData: TravelClaimForm
-): Promise<Uint8Array> {
-  const pdfUrl = '/forms/CompTimeForTravel.pdf';
-  const existingPdfBytes = await fetch(pdfUrl).then((res) => res.arrayBuffer());
-  const pdfDoc = await PDFDocument.load(existingPdfBytes);
-  const form = pdfDoc.getForm();
+): Promise<Uint8Array | null> {
+  const compTime = calculateAllCompTime(formData.itinerary, formData.traveler);
+  if (compTime.totals.compTimeRequested === 0) return null;
 
-  const { calculations, totals } = calculateAllCompTime(
-    formData.itinerary,
-    formData.traveler
-  );
+  const pdfUrl = '/forms/CompTimeForTravel.pdf';
+  const blankForm = await fetch(pdfUrl).then((res) => res.arrayBuffer());
 
   try {
-    // === HEADER INFO ===
-    const fullName =
-      `${formData.traveler.firstName} ${formData.traveler.middleInitial} ${formData.traveler.lastName}`.trim();
-    setTextField(form, 'Full_Name_1', fullName);
-    setTextField(form, 'Text_1', formData.traveler.position);
-    setTextField(form, 'Number_1', formData.traveler.dodId);
+    const pdfDoc = await fillCompTimePage(blankForm, formData, compTime, 0);
 
-    // Date submitted (today)
-    const today = new Date();
-    const dateStr = `${
-      today.getMonth() + 1
-    }/${today.getDate()}/${today.getFullYear()}`;
-    setTextField(form, 'Date_1', dateStr);
-
-  // TDY Location - find first TDY station or final destination leg
-const tdyLeg = formData.itinerary.find(
-  (l) => l.reason === 'TDY_STATION' || l.reason === 'FINAL_DESTINATION'
-);
-if (tdyLeg) {
-  setTextField(form, 'Text_2', tdyLeg.to.details || tdyLeg.to.type);
-}
-
-    // Purpose
-    const purpose =
-      formData.purpose === 'Other' ? formData.customPurpose : formData.purpose;
-    setTextField(form, 'Text_3', purpose || '');
-
-    // Work schedule
-    setTextField(
-      form,
-      'Text_4',
-      formData.traveler.workSchedule || '0800-1630'
-    );
-
-    // Travel orders
-    if (formData.travelOrdersIssued) {
-      setCheckBox(form, 'Checkbox_1', true);
-      setTextField(form, 'Text_5', formData.authorizationNumber);
-    } else {
-      setCheckBox(form, 'Checkbox_2', true);
+    // Legs that don't fit go on another copy of the page, added to the end
+    for (
+      let firstLeg = COMP_TIME_LEGS_PER_PAGE;
+      firstLeg < formData.itinerary.length;
+      firstLeg += COMP_TIME_LEGS_PER_PAGE
+    ) {
+      const extraDoc = await fillCompTimePage(blankForm, formData, compTime, firstLeg);
+      // Its boxes have the same names as page 1, so turn them into plain text
+      extraDoc.getForm().flatten();
+      const [extraPage] = await pdfDoc.copyPages(extraDoc, [0]);
+      pdfDoc.addPage(extraPage);
     }
-
-    // === ITINERARY ROWS ===
-    // The form has specific field naming for each row
-    // Row fields map to departure time, arrival time, activity, actual travel, duty, non-duty, non-creditable, comp time
-
-    // Field name arrays for each column (up to 10 rows)
-    const localDateTimeFields = [
-      'Text_7',
-      'Text_8',
-      'Text_9',
-      'Text_10',
-      'Text_11',
-      'Text_12',
-      'Text_13',
-      'Text_14',
-      'Text_15',
-      'Text_16',
-    ];
-    const arrivalDateTimeFields = [
-      'Text_21',
-      'Text_22',
-      'Text_23',
-      'Text_24',
-      'Text_25',
-      'Text_26',
-      'Text_27',
-      'Text_28',
-      'Text_29',
-      'Text_30',
-    ];
-    const activityFields = [
-      'Text_35',
-      'Text_37',
-      'Text_38',
-      'Text_39',
-      'Text_40',
-      'Text_41',
-      'Text_42',
-      'Text_36',
-      'Text_43',
-      'Text_44',
-    ];
-    const actualTravelFields = [
-      'Number_2',
-      'Number_3',
-      'Number_4',
-      'Number_5',
-      'Number_6',
-      'Number_7',
-      'Number_8',
-      'Number_9',
-      'Number_10',
-      'Number_11',
-    ];
-    const dutyHoursFields = [
-      'Number_17',
-      'Number_18',
-      'Number_19',
-      'Number_20',
-      'Number_21',
-      'Number_22',
-      'Number_23',
-      'Number_24',
-      'Number_25',
-      'Number_26',
-    ];
-    const nonDutyHoursFields = [
-      'Number_32',
-      'Number_33',
-      'Number_34',
-      'Number_35',
-      'Number_36',
-      'Number_37',
-      'Number_38',
-      'Number_39',
-      'Number_40',
-      'Number_41',
-    ];
-    const nonCreditableFields = [
-      'Number_48',
-      'Number_49',
-      'Number_50',
-      'Number_51',
-      'Number_52',
-      'Number_53',
-      'Number_54',
-      'Number_55',
-      'Number_56',
-      'Number_57',
-    ];
-    const compTimeFields = [
-      'Number_63',
-      'Number_64',
-      'Number_65',
-      'Number_66',
-      'Number_67',
-      'Number_68',
-      'Number_69',
-      'Number_70',
-      'Number_71',
-      'Number_72',
-    ];
-
-    formData.itinerary.forEach((leg, index) => {
-      if (index >= 10) return; // Form only has 10 rows
-
-      const calc = calculations[index];
-      if (!calc) return;
-
-      // Format departure datetime
-      const depDateTime = getDepartureDateTime(leg);
-      if (depDateTime) {
-        const dep = new Date(depDateTime);
-        const depStr = formatDateTime(dep);
-        setTextField(form, localDateTimeFields[index], depStr);
-      }
-
-      // Format arrival datetime
-      const arrDateTime = getArrivalDateTime(leg);
-      if (arrDateTime) {
-        const arr = new Date(arrDateTime);
-        const arrStr = formatDateTime(arr);
-        setTextField(form, arrivalDateTimeFields[index], arrStr);
-      }
-
-      // Activity description (from -> to)
-      const fromStr = leg.from.details || leg.from.type;
-      const toStr = leg.to.details || leg.to.type;
-      const flightInfo = leg.flightInfo ? ` (${leg.flightInfo})` : '';
-      const activity = `${fromStr} to ${toStr}${flightInfo}`;
-      setTextField(form, activityFields[index], activity);
-
-      // Numerical fields
-      setTextField(
-        form,
-        actualTravelFields[index],
-        formatDecimalHours(calc.actualTravelTime)
-      );
-      setTextField(
-        form,
-        dutyHoursFields[index],
-        formatDecimalHours(calc.dutyHours)
-      );
-      setTextField(
-        form,
-        nonDutyHoursFields[index],
-        formatDecimalHours(calc.nonDutyHours)
-      );
-      setTextField(
-        form,
-        nonCreditableFields[index],
-        formatDecimalHours(calc.nonCreditableTime)
-      );
-      setTextField(
-        form,
-        compTimeFields[index],
-        formatDecimalHours(calc.compTimeRequested)
-      );
-    });
-
-    // === TOTALS ===
-    setTextField(
-      form,
-      'Number_47',
-      formatDecimalHours(totals.actualTravelTime)
-    );
-    setTextField(
-      form,
-      'Number_62',
-      formatDecimalHours(totals.compTimeRequested)
-    );
-
-    // Signature fields
-    setTextField(form, 'Full_Name_2', fullName);
-    setTextField(form, 'Date_2', dateStr);
-    // The blank form comes with an old date in the approving official's box
-    setTextField(form, 'Date_3', '');
 
     return await pdfDoc.save();
   } catch (e) {
@@ -587,22 +396,171 @@ if (tdyLeg) {
   }
 }
 
+/** Fill in one copy of the comp time form, with up to 7 legs starting at firstLeg */
+async function fillCompTimePage(
+  blankForm: ArrayBuffer,
+  formData: TravelClaimForm,
+  { calculations, waits, totals }: ReturnType<typeof calculateAllCompTime>,
+  firstLeg: number
+): Promise<PDFDocument> {
+  const pdfDoc = await PDFDocument.load(blankForm);
+  // The blank form's field list points to hidden copies of its boxes. Text put in those never
+  // shows in some PDF readers, so point the list to the boxes that are on the page.
+  const pageBoxes = pdfDoc.getPage(0).node.Annots();
+  if (pageBoxes) {
+    pdfDoc.catalog.getOrCreateAcroForm().dict.set(PDFName.of('Fields'), pageBoxes.clone());
+  }
+  const form = pdfDoc.getForm();
+  const font = form.getDefaultFont();
+
+  /** Fill in a box, making the text smaller if a line is too wide for it */
+  const write = (fieldName: string, text: string) => {
+    const field = form.getTextField(fieldName);
+    const { width } = field.acroField.getWidgets()[0].getRectangle();
+    const widestLine = Math.max(
+      ...text.split('\n').map((line) => font.widthOfTextAtSize(line, 1))
+    );
+    if (text.includes('\n')) field.enableMultiline();
+    field.setFontSize(Math.min(10, (width - 6) / widestLine));
+    field.setText(text);
+  };
+
+  // === HEADER INFO ===
+  const { traveler } = formData;
+  write('Full_Name_1', `${traveler.lastName}, ${traveler.firstName} ${traveler.middleInitial}`.trim());
+  write('Text_1', traveler.position);
+  write('Number_1', traveler.dodId);
+
+  // Date submitted (today)
+  const today = new Date();
+  const dateStr = `${today.getMonth() + 1}/${today.getDate()}/${today.getFullYear()}`;
+  write('Date_1', dateStr);
+
+  // TDY Location - find first TDY station or final destination leg
+  const tdyLeg = formData.itinerary.find(
+    (l) => l.reason === 'TDY_STATION' || l.reason === 'FINAL_DESTINATION'
+  );
+  if (tdyLeg) {
+    write('Text_2', tdyLeg.to.details || tdyLeg.to.type);
+  }
+
+  // Purpose
+  const purpose =
+    formData.purpose === 'Other' ? formData.customPurpose : formData.purpose;
+  write('Text_3', purpose || '');
+
+  // Work schedule
+  write('Text_4', traveler.workSchedule || '0800-1630');
+
+  // Travel orders
+  const ordersBox = form.getCheckBox(formData.travelOrdersIssued ? 'Checkbox_1' : 'Checkbox_2');
+  ordersBox.check();
+  // The form's own mark disappears when a page is flattened, so draw a new one
+  ordersBox.updateAppearances();
+  if (formData.travelOrdersIssued) {
+    write('Text_5', formData.authorizationNumber);
+  }
+
+  // === ITINERARY ROWS ===
+  /** Blocks 9a (local time) and 9b (the first departure's time zone) */
+  const writeTimes = (row: number, date: string, time: string, zone: string) => {
+    write(`Text_${7 + row}`, formatDateTime(date, time));
+    const [tripDate, tripTime] = toTripClock(
+      date,
+      time,
+      zone,
+      formData.itinerary[0].departureTimezone
+    ).split('T');
+    write(`Text_${21 + row}`, tripTime ? formatDateTime(tripDate, tripTime) : '');
+  };
+
+  /** Blocks 10a to 10d. Two decimals, so odd minutes still add up across the row. */
+  const writeHours = (row: number, calc: CompTimeCalculation) => {
+    write(`Number_${2 + row}`, calc.actualTravelTime.toFixed(2));
+    write(`Number_${17 + row}`, calc.dutyHours.toFixed(2));
+    write(`Number_${32 + row}`, calc.nonDutyHours.toFixed(2));
+    write(`Number_${47 + row}`, calc.nonCreditableTime.toFixed(2));
+  };
+
+  formData.itinerary
+    .slice(firstLeg, firstLeg + COMP_TIME_LEGS_PER_PAGE)
+    .forEach((leg, position) => {
+      const departRow = position * 2;
+      const arriveRow = departRow + 1;
+
+      writeTimes(departRow, leg.departureDate, leg.departureTime, leg.departureTimezone);
+      writeTimes(arriveRow, leg.arrivalDate, leg.arrivalTime, leg.arrivalTimezone);
+
+      if (position === 0) {
+        write(COMP_TIME_PLACE_FIELDS[0], formatPlace(leg.from));
+      }
+      const separator = arriveRow === COMP_TIME_TOTALS_ROW - 1 ? ', ' : '\n';
+      write(
+        COMP_TIME_PLACE_FIELDS[position + 1],
+        [formatPlace(leg.to), leg.flightInfo].filter(Boolean).join(separator)
+      );
+
+      // The wait ends when this leg departs, so its hours go on the departure row
+      const wait = waits[firstLeg + position];
+      if (wait) {
+        writeHours(departRow, wait);
+        write(`Number_${62 + departRow}`, formatDecimalHours(wait.compTimeRequested));
+      }
+      const calc = calculations[firstLeg + position];
+      writeHours(arriveRow, calc);
+      write(`Number_${62 + arriveRow}`, formatDecimalHours(calc.compTimeRequested));
+    });
+
+  // === TOTALS AND COMMENTS (BLOCK 11) ===
+  if (firstLeg === 0) {
+    // The total for 10c sits lower than the rest of its row, on top of the table's line
+    const [nonDutyTotalBox] = form.getTextField('Number_46').acroField.getWidgets();
+    const boxPosition = nonDutyTotalBox.getRectangle();
+    nonDutyTotalBox.setRectangle({ ...boxPosition, y: boxPosition.y + 2 });
+    writeHours(COMP_TIME_TOTALS_ROW, totals);
+
+    const { mealPeriods, excessiveWaiting, leaveTravel, masterChiefDeduction } = totals.deductions;
+    const nonCreditable = [
+      ['meals', mealPeriods] as const,
+      ['waiting over the usual limit', excessiveWaiting] as const,
+      ['leave travel', leaveTravel] as const,
+      ['Master/Chief Engineer overtime', masterChiefDeduction] as const,
+    ].filter(([, hours]) => hours > 0);
+    write(
+      'Text_43',
+      [
+        // The form has no total box for column 10e
+        `Total comp time requested: ${formatDecimalHours(totals.compTimeRequested)} hours`,
+        nonCreditable.length > 0 &&
+          `Non-creditable time: ${nonCreditable
+            .map(([reason, hours]) => `${reason} ${hours.toFixed(2)}`)
+            .join(', ')}`,
+        formData.itinerary.length > COMP_TIME_LEGS_PER_PAGE &&
+          'The itinerary continues on the last page. Totals include every leg.',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    );
+  } else {
+    write('Text_43', 'Itinerary continued. Totals are on the first page.');
+  }
+
+  write('Date_2', dateStr);
+  // The blank form comes with an old date in the approving official's box. It is also the box's
+  // default value, which some PDF readers show when the box is empty.
+  write('Date_3', '');
+  form.getTextField('Date_3').acroField.dict.delete(PDFName.of('DV'));
+
+  return pdfDoc;
+}
+
 // ============================================
 // HELPER FUNCTIONS
 // ============================================
 
-/**
- * Format a date/time for the comp time form
- */
-function formatDateTime(date: Date): string {
-  const month = (date.getMonth() + 1).toString().padStart(2, '0');
-  const day = date.getDate().toString().padStart(2, '0');
-  const hours = date.getHours();
-  const minutes = date.getMinutes().toString().padStart(2, '0');
-  const ampm = hours >= 12 ? 'PM' : 'AM';
-  const hour12 = hours % 12 || 12;
-
-  return `${month}/${day} ${hour12}:${minutes}${ampm}`;
+/** Turn YYYY-MM-DD and HH:MM into the MM/DD HHMM used on the comp time form */
+function formatDateTime(date: string, time: string): string {
+  return `${formatMonthDay(date)} ${time.replace(':', '')}`.trim();
 }
 
 /** Turn a YYYY-MM-DD date into the MM/DD used on the voucher */
@@ -681,22 +639,24 @@ function toFormFillError(formName: string, cause: unknown): FormFillError {
 // ============================================
 
 /**
- * Generate both PDFs and trigger downloads
+ * Generate the PDFs and trigger downloads
  */
 export async function generateAndDownloadPDFs(
   formData: TravelClaimForm
 ): Promise<void> {
-  // Fill in both before downloading either, so a failure never leaves half a claim
+  // Fill in both forms before downloading either, so a failure never leaves half a claim
   const dd1351Bytes = await generateDD1351PDF(formData);
   const compTimeBytes = await generateCompTimePDF(formData);
 
   const lastName = formData.traveler.lastName || 'Traveler';
   downloadPDF(dd1351Bytes, `DD1351-2_${lastName}_${getDateString()}.pdf`);
 
-  // Small delay between downloads
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  if (compTimeBytes) {
+    // Small delay between downloads
+    await new Promise((resolve) => setTimeout(resolve, 500));
 
-  downloadPDF(compTimeBytes, `CompTime_${lastName}_${getDateString()}.pdf`);
+    downloadPDF(compTimeBytes, `CompTime_${lastName}_${getDateString()}.pdf`);
+  }
 }
 
 export async function generateTravelClaimPackage(
@@ -707,7 +667,6 @@ export async function generateTravelClaimPackage(
   const packageDoc = await PDFDocument.create();
 
   const dd1351Doc = await PDFDocument.load(dd1351Bytes, { ignoreEncryption: true });
-  const compTimeDoc = await PDFDocument.load(compTimeBytes, { ignoreEncryption: true });
 
   const dd1351Pages = await packageDoc.copyPages(
     dd1351Doc,
@@ -715,11 +674,14 @@ export async function generateTravelClaimPackage(
   );
   dd1351Pages.forEach((page) => packageDoc.addPage(page));
 
-  const compPages = await packageDoc.copyPages(
-    compTimeDoc,
-    compTimeDoc.getPageIndices()
-  );
-  compPages.forEach((page) => packageDoc.addPage(page));
+  if (compTimeBytes) {
+    const compTimeDoc = await PDFDocument.load(compTimeBytes, { ignoreEncryption: true });
+    const compPages = await packageDoc.copyPages(
+      compTimeDoc,
+      compTimeDoc.getPageIndices()
+    );
+    compPages.forEach((page) => packageDoc.addPage(page));
+  }
 
   return await packageDoc.save();
 }
