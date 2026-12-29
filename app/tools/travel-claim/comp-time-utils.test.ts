@@ -9,7 +9,6 @@ import {
   calculateTotalTravelTime,
   formatHoursDisplay,
 } from './comp-time-utils';
-import { parseItineraryFromOcrText } from './itinerary-parser';
 import type { ItineraryLeg } from './types';
 
 const EASTERN = 'America/New_York';
@@ -199,35 +198,4 @@ test('missing or reversed times count as zero', () => {
   const good = leg('2026-11-16 21:00', EASTERN, '2026-11-16 22:00', EASTERN);
   assert.equal(requested([noTime, good]), 1);
   assert.deepEqual(compTime([]).calculations, []);
-});
-
-test('an uploaded itinerary gets its own flight numbers, zones and stops', () => {
-  const stop = (heading: string, city: string, time: string) => [heading, city, time];
-  const { legs } = parseItineraryFromOcrText(
-    [
-      'Flight Sample Air 1421',
-      ...stop('DEPARTURE', 'BALTIMORE, MD', 'Sun, Nov 15, 2026 8:00 AM'),
-      ...stop('ARRIVAL', 'DALLAS, TX', 'Sun, Nov 15, 2026 10:30 AM'),
-      'Flight Sample Air 2210',
-      ...stop('DEPARTURE', 'DALLAS, TX', 'Sun, Nov 15, 2026 12:00 PM'),
-      ...stop('ARRIVAL', 'PHOENIX, AZ', 'Sun, Nov 15, 2026 1:30 PM'),
-      // No flight number was read for this one
-      ...stop('DEPARTURE', 'PHOENIX, AZ', 'Fri, Nov 20, 2026 9:00 AM'),
-      ...stop('ARRIVAL', 'TOKYO, JP', 'Sat, Nov 21, 2026 5:00 PM'),
-    ].join('\n'),
-    0
-  );
-  assert.deepEqual(
-    legs.map((l) => l.flightInfo),
-    ['Sample Air 1421', 'Sample Air 2210', undefined]
-  );
-  assert.deepEqual(
-    legs.map((l) => l.arrivalTimezone),
-    [CENTRAL, 'America/Phoenix', '']
-  );
-  // Five days in Phoenix is a duty station, not a layover
-  assert.deepEqual(
-    legs.map((l) => l.reason),
-    ['LAYOVER', 'TDY_STATION', 'TDY_STATION']
-  );
 });

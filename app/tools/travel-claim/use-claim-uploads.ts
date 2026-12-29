@@ -1,9 +1,65 @@
 import { useState } from 'react';
-import { extractTextFromPdf } from '@/lib/ocr/pdf-text';
-import { parseItineraryFromOcrText, UPLOADED_LEG_ID_PREFIX } from './itinerary-parser';
-import { parseReceiptText } from './receipt-parser';
+import {
+  applyOrders,
+  DocumentFields,
+  DocumentKind,
+  MAX_UPLOAD_BYTES,
+  toItineraryLegs,
+  toReceiptItem,
+  UPLOADED_LEG_ID_PREFIX,
+} from './travel-documents';
 import { ItineraryLeg, ReceiptItem } from './types';
 import type { ClaimStepProps } from './wizard-ui';
+
+const UNREADABLE = 'We could not read this document. Try a clearer scan, or enter the details manually.';
+
+/** Phone photos are often over the size limit or HEIC. A JPEG copy fixes both, and drops the GPS location. */
+async function shrinkPhoto(file: File): Promise<Blob> {
+  const photo = await createImageBitmap(file).catch(() => {
+    throw new Error('This photo could not be opened. Save it as a JPG or PNG, or enter the details manually.');
+  });
+  const scale = Math.min(1, 3000 / Math.max(photo.width, photo.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(photo.width * scale);
+  canvas.height = Math.round(photo.height * scale);
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error(UNREADABLE);
+  // JPEG has no transparency, so a clear background would turn black
+  context.fillStyle = 'white';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(photo, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error(UNREADABLE))),
+      'image/jpeg',
+      0.85
+    )
+  );
+}
+
+async function readDocument<K extends DocumentKind>(kind: K, file: File): Promise<DocumentFields<K>> {
+  const upload = file.type.startsWith('image/') ? await shrinkPhoto(file) : file;
+  if (upload.size > MAX_UPLOAD_BYTES) {
+    throw new Error('This file is over 4 MB. Try a smaller scan, or enter the details manually.');
+  }
+
+  const form = new FormData();
+  form.append('kind', kind);
+  form.append('file', upload);
+
+  const response = await fetch('/api/ocr/process-travel-receipt', {
+    method: 'POST',
+    body: form,
+  }).catch(() => {
+    throw new Error('The upload failed. Check your connection and try again, or enter the details manually.');
+  });
+  // Vercel's own errors aren't JSON
+  const payload = await response.json().catch(() => null);
+  if (!payload?.success) throw new Error(payload?.error ?? UNREADABLE);
+  return payload.fields;
+}
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : UNREADABLE);
 
 /**
  * Reads uploaded orders, itineraries and receipts into the claim.
@@ -22,19 +78,19 @@ export function useClaimUploads({
     orders: 'idle',
     itinerary: 'idle',
     receipts: 'idle',
-  } as Record<'orders' | 'itinerary' | 'receipts', 'idle' | 'uploading' | 'extracting' | 'ready' | 'error'>);
+  } as Record<'orders' | 'itinerary' | 'receipts', 'idle' | 'extracting' | 'ready' | 'error'>);
   const [uploadErrors, setUploadErrors] = useState({
     orders: null,
     itinerary: null,
     receipts: null,
   } as Record<'orders' | 'itinerary' | 'receipts', string | null>);
   const isBusy = Object.values(uploadStatus).some(
-    (status) => status === 'uploading' || status === 'extracting'
+    (status) => status === 'extracting'
   );
 
   const updateUploadStatus = (
     key: 'orders' | 'itinerary' | 'receipts',
-    status: 'idle' | 'uploading' | 'extracting' | 'ready' | 'error',
+    status: 'idle' | 'extracting' | 'ready' | 'error',
     error?: string | null
   ) => {
     setUploadStatus((prev) => ({ ...prev, [key]: status }));
@@ -43,161 +99,35 @@ export function useClaimUploads({
     }
   };
 
-  const extractAllOcrText = async (file: File) => {
-    const form = new FormData();
-    form.append('files', file);
-
-    const response = await fetch('/api/ocr/process-travel-receipt', {
-      method: 'POST',
-      body: form,
-    });
-
-    const payload = await response.json();
-    if (!response.ok || !payload.success) {
-      throw new Error(payload.error || 'OCR processing failed');
-    }
-
-    const results = (payload.results as {
-      fileName: string;
-      success: boolean;
-      text: string;
-      confidence: number;
-      error?: string;
-    }[]).filter((item) => item.success && item.text);
-
-    if (results.length === 0) {
-      throw new Error('We could not read this document. Try a clearer scan.');
-    }
-
-    const combinedText = results.map((item) => item.text).join('\n\n');
-    const confidence = Math.round(
-      results.reduce((sum, item) => sum + item.confidence, 0) / results.length
-    );
-
-    return { text: combinedText, confidence };
-  };
-
-  const applyOrdersExtraction = (rawText: string) => {
-    const text = rawText.replace(/\r/g, '').trim();
-    const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
-
-    const matchLineAfter = (labelRegex: RegExp): string | undefined => {
-      const index = lines.findIndex((line) => labelRegex.test(line));
-      if (index === -1) return undefined;
-      const nextLine = lines[index + 1];
-      return nextLine?.trim();
-    };
-
-    const findTokenAfter = (labelRegex: RegExp): string | undefined => {
-      const index = lines.findIndex((line) => labelRegex.test(line));
-      if (index === -1) return undefined;
-      const candidates = lines.slice(index + 1, index + 3).filter(Boolean);
-      for (const line of candidates) {
-        const tokens = line.split(/\s+/).filter(Boolean);
-        const token = tokens.find((value) => /^[A-Z0-9]{4,}$/.test(value));
-        if (token) return token;
-      }
-      return undefined;
-    };
-
-    const orderNumber = findTokenAfter(/TRAVEL ORDER NUMBER/i);
-    const gradeMatch = text.match(/GS-\s*(\d{1,2})/i);
-    const purposeRaw = matchLineAfter(/TDY PURPOSE/i);
-    const purpose = purposeRaw?.trim();
-
-    const fromMatch = text.match(/FROM:\s*([^\n]+)/i);
-    const toMatch = text.match(/TO:\s*([^\n]+)/i);
-
-    const travelTypeMatch = text.match(/\b(CONUS|OCONUS)\b/i);
-    const travelType = travelTypeMatch?.[1]?.toUpperCase() as
-      | 'CONUS'
-      | 'OCONUS'
-      | undefined;
-
-    setFormData((prev) => {
-      const next = { ...prev };
-
-      if (orderNumber) {
-        next.authorizationNumber = orderNumber;
-      }
-
-      if (gradeMatch) {
-        next.traveler = {
-          ...next.traveler,
-          grade: Number.parseInt(gradeMatch[1], 10),
-        };
-      }
-
-      if (purpose && /TRAINING/i.test(purpose)) {
-        next.purpose = 'Going to Training';
-      }
-
-      if (travelType) {
-        next.travelType = travelType;
-      }
-
-      return next;
-    });
-
-    if (fromMatch?.[1] || toMatch?.[1]) {
-      setProfileNotice((prev) => {
-        const parts = [
-          fromMatch?.[1] ? `Orders from: ${fromMatch[1].trim()}` : null,
-          toMatch?.[1] ? `to: ${toMatch[1].trim()}` : null,
-        ].filter(Boolean);
-        if (parts.length === 0) return prev;
-        const combined = parts.join(' ');
-        return prev ? `${prev} · ${combined}` : combined;
-      });
-    }
-  };
-
   const handleOrdersUpload = async ([file]: File[]) => {
     if (!file) return;
-    updateUploadStatus('orders', 'uploading', null);
+    updateUploadStatus('orders', 'extracting', null);
     try {
-      updateUploadStatus('orders', 'extracting');
-      const pdfText = await extractTextFromPdf(Buffer.from(await file.arrayBuffer()));
-      applyOrdersExtraction(pdfText.trim() || (await extractAllOcrText(file)).text);
-      setFormData((prev) => ({ ...prev, ordersFileName: file.name }));
+      const orders = await readDocument('orders', file);
+      setFormData((prev) => ({ ...applyOrders(prev, orders), ordersFileName: file.name }));
+
+      const route = [
+        orders.from ? `Orders from: ${orders.from}` : null,
+        orders.to ? `to: ${orders.to}` : null,
+      ].filter(Boolean);
+      if (route.length > 0) {
+        setProfileNotice((prev) => [prev, route.join(' ')].filter(Boolean).join(' · '));
+      }
       updateUploadStatus('orders', 'ready');
     } catch (err) {
-      // Orders hold names, DoD IDs and travel plans, so log only the error type.
-      console.error('[Orders] Read failed:', err instanceof Error ? err.name : 'Unknown');
-      updateUploadStatus(
-        'orders',
-        'error',
-        err instanceof Error
-          ? err.message
-          : 'We could not read this document. Try a clearer scan.'
-      );
+      updateUploadStatus('orders', 'error', messageOf(err));
     }
   };
 
   const handleItineraryUpload = async ([file]: File[]) => {
     if (!file) return;
-    updateUploadStatus('itinerary', 'uploading', null);
-
+    updateUploadStatus('itinerary', 'extracting', null);
     try {
-      updateUploadStatus('itinerary', 'extracting');
-      const result = await extractAllOcrText(file);
-      const parsed = parseItineraryFromOcrText(result.text, 0);
-
-      setFormData((prev) => ({
-        ...prev,
-        itinerary: parsed.legs.length > 0 ? parsed.legs : prev.itinerary,
-        itineraryFileName: file.name,
-      }));
-
+      const itinerary = toItineraryLegs(await readDocument('itinerary', file));
+      setFormData((prev) => ({ ...prev, itinerary, itineraryFileName: file.name }));
       updateUploadStatus('itinerary', 'ready');
     } catch (err) {
-      updateUploadStatus(
-        'itinerary',
-        'error',
-        err instanceof Error
-          ? err.message
-          : 'We could not read this document. Try a clearer scan.'
-      );
+      updateUploadStatus('itinerary', 'error', messageOf(err));
     }
   };
 
@@ -228,69 +158,33 @@ export function useClaimUploads({
 
   const handleReceiptFilesUpload = async (files: File[]) => {
     if (files.length === 0) return;
-    updateUploadStatus('receipts', 'uploading', null);
-    try {
-      updateUploadStatus('receipts', 'extracting');
-      const parsedReceipts: ReceiptItem[] = [];
-      const now = Date.now();
+    updateUploadStatus('receipts', 'extracting', null);
+    const results = await Promise.allSettled(files.map((file) => readDocument('receipt', file)));
 
-      const existingReceipts = formData.receipts ?? [];
-      const itinerarySnapshot = formData.itinerary;
-
-      for (const [index, file] of files.entries()) {
-        const result = await extractAllOcrText(file);
-        const parsed = parseReceiptText(result.text, index, result.confidence / 100);
-        const receiptId = `receipt-${now}-${index}`;
-        const duplicateMatch = [...existingReceipts, ...parsedReceipts].find(
-          (existing) =>
-            existing.vendor &&
-            existing.amount !== undefined &&
-            existing.date &&
-            existing.vendor === parsed.merchant &&
-            existing.amount === parsed.expenses[0]?.amount &&
-            existing.date === parsed.expenses[0]?.date
+    const now = Date.now();
+    setFormData((prev) => {
+      const receipts: ReceiptItem[] = [...(prev.receipts ?? [])];
+      results.forEach((result, index) => {
+        if (result.status === 'rejected') return;
+        receipts.push(
+          toReceiptItem(
+            result.value,
+            `receipt-${now}-${index}`,
+            files[index].name,
+            receipts,
+            prev.itinerary
+          )
         );
+      });
+      return { ...prev, receipts };
+    });
 
-        const receiptDateRange = parsed.dateRange;
-        const autoLinkedLeg = receiptDateRange
-          ? itinerarySnapshot.find((leg) => {
-              const startDate = leg.departureDate;
-              if (!startDate) return false;
-              return startDate >= receiptDateRange.start && startDate <= receiptDateRange.end;
-            })
-          : undefined;
-
-        parsedReceipts.push({
-          id: receiptId,
-          fileName: file.name,
-          vendor: parsed.merchant,
-          amount: parsed.expenses[0]?.amount,
-          currency: undefined,
-          date: parsed.expenses[0]?.date,
-          dateRange: parsed.dateRange,
-          category: parsed.category,
-          location: undefined,
-          confidence: parsed.confidence,
-          linkedLegId: autoLinkedLeg?.id ?? null,
-          duplicateOf: duplicateMatch ? duplicateMatch.fileName : null,
-          notes: parsed.notes,
-        });
-      }
-
-      setFormData((prev) => ({
-        ...prev,
-        receipts: [...(prev.receipts ?? []), ...parsedReceipts],
-      }));
-      updateUploadStatus('receipts', 'ready');
-    } catch (err) {
-      updateUploadStatus(
-        'receipts',
-        'error',
-        err instanceof Error
-          ? err.message
-          : 'We could not read this document. Try a clearer scan.'
-      );
-    }
+    // The receipts that worked are kept, so name the ones that didn't
+    const problems = results.flatMap((result, index) =>
+      result.status === 'rejected' ? [`${files[index].name}: ${messageOf(result.reason)}`] : []
+    );
+    if (problems.length > 0) updateUploadStatus('receipts', 'error', problems.join(' '));
+    else updateUploadStatus('receipts', 'ready');
   };
 
   return {
