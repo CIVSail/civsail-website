@@ -1,6 +1,7 @@
 // app/api/ocr/process-travel-receipt/route.ts
 import { NextResponse } from 'next/server';
 import { extractTextFromReceipt } from '@/lib/ocr/ocr-space';
+import { createClient } from '@/lib/supabase/server';
 import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
@@ -117,9 +118,21 @@ async function extractTextFromRasterizedPdf(buffer: Buffer): Promise<{
 /**
  * POST /api/ocr/process-travel-receipt
  * Process uploaded receipt images with OCR.Space
+ * Needs an account, because each document we read costs money
  */
 export async function POST(request: Request) {
   try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      return NextResponse.json(
+        { success: false, error: 'Please sign in to upload documents.' },
+        { status: 401 }
+      );
+    }
+
     const formData = await request.formData();
     const files = formData.getAll('files') as File[];
 

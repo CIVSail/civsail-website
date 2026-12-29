@@ -271,6 +271,7 @@ export default function TravelClaimGenerator() {
             setIntakeMode={setIntakeMode}
             goToStep={goToStep}
             uploads={uploads}
+            isSignedIn={draft.isSignedIn}
           />
         );
       case 'overview':
@@ -298,6 +299,7 @@ export default function TravelClaimGenerator() {
           <ExpensesStep
             formData={formData}
             setFormData={setFormData}
+            isSignedIn={draft.isSignedIn}
             onReceiptFiles={uploads.handleReceiptFilesUpload}
             isReadingReceipts={uploads.uploadStatus.receipts === 'extracting'}
             receiptError={uploads.uploadErrors.receipts}
