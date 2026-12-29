@@ -418,6 +418,16 @@ export interface ClaimStepProps {
   setFormData: React.Dispatch<React.SetStateAction<TravelClaimForm>>;
 }
 
+/** Shown above every upload area, because the documents hold personal details */
+export function UploadNotice() {
+  return (
+    <p className="mb-4 text-sm text-gray-600">
+      Your files are sent to OpenAI to be read, and OpenAI can keep them for up to 30 days. CIVSail
+      doesn&apos;t keep them. Check everything that gets filled in.
+    </p>
+  );
+}
+
 /** An upload area that files can be dropped on. The file input inside still works as usual. */
 export function DropZone({
   accept,
