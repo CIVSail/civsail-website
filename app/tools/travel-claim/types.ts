@@ -196,6 +196,8 @@ export interface TravelClaimForm {
   authorizationNumber: string;
   /** Were travel orders issued? */
   travelOrdersIssued: boolean;
+  /** How travel was authorized when there were no orders, for block 8b of the comp time form */
+  transportationExplanation?: string;
   /** Purpose of travel */
   purpose: string;
   /** Custom purpose if "Other" */

@@ -388,6 +388,28 @@ export function OverviewStep({
                 <span className="text-sm text-gray-700">No</span>
               </label>
             </div>
+            {!formData.travelOrdersIssued && (
+              <div className="mt-3">
+                <label
+                  htmlFor="transportationExplanation"
+                  className="block text-sm font-medium text-gray-700 mb-1"
+                >
+                  What transportation was authorized?
+                </label>
+                <Input
+                  id="transportationExplanation"
+                  value={formData.transportationExplanation || ''}
+                  // More than this doesn't fit in the box on the form
+                  onChange={(v) =>
+                    setFormData({ ...formData, transportationExplanation: v.slice(0, 120) })
+                  }
+                  placeholder="Rode contract bus from Norfolk to Freehold"
+                />
+                <p className="mt-1 text-xs text-gray-500">
+                  This goes on the comp time form. Up to 120 characters.
+                </p>
+              </div>
+            )}
           </div>
         </div>
 
