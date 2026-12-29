@@ -100,6 +100,7 @@ const FormSchema = z.object({
   tripEnd: LocationSchema,
   authorizationNumber: z.string(),
   travelOrdersIssued: z.boolean(),
+  transportationExplanation: z.string().optional(),
   purpose: z.string(),
   customPurpose: z.string().optional(),
   travelType: z.enum(['CONUS', 'OCONUS']),

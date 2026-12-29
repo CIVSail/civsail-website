@@ -47,6 +47,10 @@ export function ReviewStep({
     !(firstName && lastName) && 'your full name',
     !dodId && 'your DoD ID',
     formData.itinerary.length === 0 && 'at least one itinerary leg',
+    totals.compTimeRequested > 0 &&
+      !formData.travelOrdersIssued &&
+      !formData.transportationExplanation?.trim() &&
+      'the transportation that was authorized (Trip Info step)',
   ].filter(Boolean);
 
   return (

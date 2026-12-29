@@ -3,7 +3,7 @@
  * Uses pdf-lib to fill DD 1351-2 and Comp Time for Travel forms
  */
 
-import { PDFDocument, PDFName } from 'pdf-lib';
+import { PDFDocument, PDFFont, PDFName } from 'pdf-lib';
 import {
   CompTimeCalculation,
   TravelClaimForm,
@@ -459,6 +459,19 @@ async function fillCompTimePage(
   ordersBox.updateAppearances();
   if (formData.travelOrdersIssued) {
     write('Text_5', formData.authorizationNumber);
+  } else {
+    // Block 8b's box is one short line, so use all the space printed around it
+    const field = form.getTextField('Text_6');
+    const [box] = field.acroField.getWidgets();
+    box.setRectangle({ x: 585, y: 478, width: 174, height: 32 });
+    let fontSize = 9;
+    let explanation: string;
+    do {
+      explanation = wrapText(formData.transportationExplanation ?? '', 166, font, fontSize);
+      // Lines are about 1.2 times as tall as their letters
+    } while (explanation.split('\n').length * fontSize * 1.2 > 27 && --fontSize > 5);
+    write('Text_6', explanation);
+    field.setFontSize(fontSize);
   }
 
   // === ITINERARY ROWS ===
@@ -570,6 +583,18 @@ function formatMonthDay(date: string): string {
 
 function formatPlace(place: Location): string {
   return place.type === 'HOR' ? `HOR - ${place.details}` : place.details || place.type;
+}
+
+/** Break text into lines that fit a width. pdf-lib's own wrapping can cut off a line's last letter. */
+function wrapText(text: string, width: number, font: PDFFont, fontSize: number): string {
+  return text
+    .trim()
+    .split(/\s+/)
+    .reduce((lines, word) => {
+      const line = `${lines.slice(lines.lastIndexOf('\n') + 1)} ${word}`;
+      const fits = font.widthOfTextAtSize(line, fontSize) <= width;
+      return `${lines}${fits ? ' ' : '\n'}${word}`;
+    });
 }
 
 /** One leg as text, in the order of the columns in block 15 */
