@@ -20,6 +20,7 @@ import {
   RemoveReceiptButton,
   ClaimStepProps,
 } from '../wizard-ui';
+import { SignInToUpload } from '../SignInToUpload';
 
 const formatReceiptCategory = (category?: ReceiptCategory) => {
   if (!category) return 'Uncategorized';
@@ -50,10 +51,12 @@ const formatReceiptDateRange = (range?: { start: string; end: string }) => {
 export function ExpensesStep({
   formData,
   setFormData,
+  isSignedIn,
   onReceiptFiles,
   isReadingReceipts,
   receiptError,
 }: ClaimStepProps & {
+  isSignedIn: boolean;
   onReceiptFiles: (files: File[]) => void;
   isReadingReceipts: boolean;
   receiptError: string | null;
@@ -305,38 +308,42 @@ export function ExpensesStep({
         title="Receipts"
         icon={<FileText className="w-5 h-5 text-violet-600" />}
       >
-        <DropZone
-          accept="application/pdf,image/*"
-          multiple
-          onFiles={onReceiptFiles}
-          className="border border-dashed border-gray-300 rounded-xl p-4"
-        >
-          <div className="flex items-center justify-between gap-4">
-            <p className="text-sm text-gray-600">
-              Upload receipts or drop them here, then add the ones you are claiming to your expenses. Check the amount after adding.
-            </p>
-            <label className="inline-flex items-center justify-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium">
-              Add receipts
-              <input
-                type="file"
-                accept="application/pdf,image/*"
-                multiple
-                className="sr-only"
-                // Lets a removed receipt be chosen again
-                onClick={(e) => {
-                  e.currentTarget.value = '';
-                }}
-                onChange={(e) => onReceiptFiles(Array.from(e.target.files ?? []))}
-              />
-            </label>
-          </div>
-          {isReadingReceipts && <p className="mt-2 text-xs text-gray-500">Reading receipts...</p>}
-          {receiptError && (
-            <p role="alert" className="mt-2 text-xs text-red-600">
-              {receiptError}
-            </p>
-          )}
-        </DropZone>
+        {isSignedIn ? (
+          <DropZone
+            accept="application/pdf,image/*"
+            multiple
+            onFiles={onReceiptFiles}
+            className="border border-dashed border-gray-300 rounded-xl p-4"
+          >
+            <div className="flex items-center justify-between gap-4">
+              <p className="text-sm text-gray-600">
+                Upload receipts or drop them here, then add the ones you are claiming to your expenses. Check the amount after adding.
+              </p>
+              <label className="inline-flex items-center justify-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium">
+                Add receipts
+                <input
+                  type="file"
+                  accept="application/pdf,image/*"
+                  multiple
+                  className="sr-only"
+                  // Lets a removed receipt be chosen again
+                  onClick={(e) => {
+                    e.currentTarget.value = '';
+                  }}
+                  onChange={(e) => onReceiptFiles(Array.from(e.target.files ?? []))}
+                />
+              </label>
+            </div>
+            {isReadingReceipts && <p className="mt-2 text-xs text-gray-500">Reading receipts...</p>}
+            {receiptError && (
+              <p role="alert" className="mt-2 text-xs text-red-600">
+                {receiptError}
+              </p>
+            )}
+          </DropZone>
+        ) : (
+          <SignInToUpload />
+        )}
 
       <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="border border-gray-100 rounded-xl p-4">

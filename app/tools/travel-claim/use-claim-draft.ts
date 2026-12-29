@@ -203,5 +203,17 @@ export function useClaimDraft(
     }
   };
 
-  return { checking, found, notice, resumed, hasEdited, status, markEdited, resume, discard, finish };
+  return {
+    isSignedIn: Boolean(userId),
+    checking,
+    found,
+    notice,
+    resumed,
+    hasEdited,
+    status,
+    markEdited,
+    resume,
+    discard,
+    finish,
+  };
 }

@@ -11,6 +11,7 @@ import {
   RemoveReceiptButton,
   ClaimStepProps,
 } from '../wizard-ui';
+import { SignInToUpload } from '../SignInToUpload';
 import type { useClaimUploads } from '../use-claim-uploads';
 
 function FileChip({ name, children }: { name: string; children: React.ReactNode }) {
@@ -94,11 +95,13 @@ export function IntakeStep({
   setIntakeMode,
   goToStep,
   uploads,
+  isSignedIn,
 }: ClaimStepProps & {
   intakeMode: 'ocr' | 'manual' | null;
   setIntakeMode: (mode: 'ocr' | 'manual') => void;
   goToStep: (step: WizardStep) => void;
   uploads: ReturnType<typeof useClaimUploads>;
+  isSignedIn: boolean;
 }) {
   const {
     uploadStatus,
@@ -206,57 +209,61 @@ export function IntakeStep({
                 </div>
               </div>
             </div>
-            <div className="grid grid-cols-1 gap-4">
-              <UploadBox
-                title="Orders (required)"
-                hint="PDF only"
-                accept="application/pdf"
-                onFiles={handleOrdersUpload}
-                status={uploadStatus.orders}
-                error={uploadErrors.orders}
-                onRetry={() => updateUploadStatus('orders', 'idle', null)}
-              >
-                {formData.ordersFileName && (
-                  <FileChip name={formData.ordersFileName}>
-                    <RemoveButton label={`Remove ${formData.ordersFileName}`} onClick={removeOrders} />
-                  </FileChip>
-                )}
-              </UploadBox>
-              <UploadBox
-                title="E-Ticket / Itinerary (required)"
-                hint="PDF, JPG, PNG"
-                accept="application/pdf,image/*"
-                onFiles={handleItineraryUpload}
-                status={uploadStatus.itinerary}
-                error={uploadErrors.itinerary}
-                onRetry={() => updateUploadStatus('itinerary', 'idle', null)}
-              >
-                {formData.itineraryFileName && (
-                  <FileChip name={formData.itineraryFileName}>
-                    <RemoveButton
-                      label={`Remove ${formData.itineraryFileName} and its legs`}
-                      onClick={removeItinerary}
-                    />
-                  </FileChip>
-                )}
-              </UploadBox>
-              <UploadBox
-                title="Receipts (optional)"
-                hint="PDF, JPG, PNG, HEIC"
-                accept="application/pdf,image/*"
-                multiple
-                onFiles={handleReceiptFilesUpload}
-                status={uploadStatus.receipts}
-                error={uploadErrors.receipts}
-                onRetry={() => updateUploadStatus('receipts', 'idle', null)}
-              >
-                {formData.receipts?.map((receipt) => (
-                  <FileChip key={receipt.id} name={receipt.fileName}>
-                    <RemoveReceiptButton receipt={receipt} formData={formData} setFormData={setFormData} />
-                  </FileChip>
-                ))}
-              </UploadBox>
-            </div>
+            {isSignedIn ? (
+              <div className="grid grid-cols-1 gap-4">
+                <UploadBox
+                  title="Orders (required)"
+                  hint="PDF only"
+                  accept="application/pdf"
+                  onFiles={handleOrdersUpload}
+                  status={uploadStatus.orders}
+                  error={uploadErrors.orders}
+                  onRetry={() => updateUploadStatus('orders', 'idle', null)}
+                >
+                  {formData.ordersFileName && (
+                    <FileChip name={formData.ordersFileName}>
+                      <RemoveButton label={`Remove ${formData.ordersFileName}`} onClick={removeOrders} />
+                    </FileChip>
+                  )}
+                </UploadBox>
+                <UploadBox
+                  title="E-Ticket / Itinerary (required)"
+                  hint="PDF, JPG, PNG"
+                  accept="application/pdf,image/*"
+                  onFiles={handleItineraryUpload}
+                  status={uploadStatus.itinerary}
+                  error={uploadErrors.itinerary}
+                  onRetry={() => updateUploadStatus('itinerary', 'idle', null)}
+                >
+                  {formData.itineraryFileName && (
+                    <FileChip name={formData.itineraryFileName}>
+                      <RemoveButton
+                        label={`Remove ${formData.itineraryFileName} and its legs`}
+                        onClick={removeItinerary}
+                      />
+                    </FileChip>
+                  )}
+                </UploadBox>
+                <UploadBox
+                  title="Receipts (optional)"
+                  hint="PDF, JPG, PNG, HEIC"
+                  accept="application/pdf,image/*"
+                  multiple
+                  onFiles={handleReceiptFilesUpload}
+                  status={uploadStatus.receipts}
+                  error={uploadErrors.receipts}
+                  onRetry={() => updateUploadStatus('receipts', 'idle', null)}
+                >
+                  {formData.receipts?.map((receipt) => (
+                    <FileChip key={receipt.id} name={receipt.fileName}>
+                      <RemoveReceiptButton receipt={receipt} formData={formData} setFormData={setFormData} />
+                    </FileChip>
+                  ))}
+                </UploadBox>
+              </div>
+            ) : (
+              <SignInToUpload />
+            )}
           </div>
         )}
       </SectionCard>
