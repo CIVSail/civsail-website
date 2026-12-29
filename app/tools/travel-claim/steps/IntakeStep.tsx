@@ -213,8 +213,8 @@ export function IntakeStep({
               <div className="grid grid-cols-1 gap-4">
                 <UploadBox
                   title="Orders (required)"
-                  hint="PDF only"
-                  accept="application/pdf"
+                  hint="PDF, JPG, PNG"
+                  accept="application/pdf,image/*"
                   onFiles={handleOrdersUpload}
                   status={uploadStatus.orders}
                   error={uploadErrors.orders}

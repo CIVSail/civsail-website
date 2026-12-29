@@ -115,7 +115,8 @@ export function ExpensesStep({
           id: receiptExpenseId(receipt.id),
           date: receipt.date ?? '',
           description: receipt.vendor ?? '',
-          amount: receipt.amount ?? 0,
+          // The claim is in dollars, so an amount in another currency has to be converted first
+          amount: receipt.currency ? 0 : receipt.amount ?? 0,
           paidWithGTCC: false,
         },
       ],
@@ -393,6 +394,11 @@ export function ExpensesStep({
                     {receipt.duplicateOf && (
                       <p className="mt-2 text-xs text-amber-700">
                         Possible duplicate of {receipt.duplicateOf}
+                      </p>
+                    )}
+                    {receipt.currency && (
+                      <p className="mt-2 text-xs text-amber-700">
+                        This receipt is in {receipt.currency}. Enter the amount in U.S. dollars after adding it.
                       </p>
                     )}
                     {receipt.confidence < 0.75 && (
