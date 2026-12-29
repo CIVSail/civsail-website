@@ -7,6 +7,7 @@ import {
   SectionCard,
   Input,
   DropZone,
+  UploadNotice,
   RemoveButton,
   RemoveReceiptButton,
   ClaimStepProps,
@@ -209,6 +210,7 @@ export function IntakeStep({
                 </div>
               </div>
             </div>
+            <UploadNotice />
             {isSignedIn ? (
               <div className="grid grid-cols-1 gap-4">
                 <UploadBox

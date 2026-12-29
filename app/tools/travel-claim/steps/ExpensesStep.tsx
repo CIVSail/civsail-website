@@ -16,6 +16,7 @@ import {
   Input,
   InfoBox,
   DropZone,
+  UploadNotice,
   ExpenseRows,
   RemoveReceiptButton,
   ClaimStepProps,
@@ -309,6 +310,7 @@ export function ExpensesStep({
         title="Receipts"
         icon={<FileText className="w-5 h-5 text-violet-600" />}
       >
+        <UploadNotice />
         {isSignedIn ? (
           <DropZone
             accept="application/pdf,image/*"
