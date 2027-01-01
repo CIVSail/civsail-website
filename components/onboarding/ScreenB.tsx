@@ -17,11 +17,18 @@
 import { useState } from 'react';
 import CareerTrackSelect from './CareerTrackSelect';
 import { refNumberError } from '@/lib/utils/mmc';
+import {
+  NOT_SURE_TARGET,
+  targetGroupsForTrack,
+} from '@/lib/constants/career-targets';
+import type { CareerTrack } from '@/lib/constants/career-tracks';
 
 export interface ScreenBData {
   has_mmc: boolean;
   ref_number: string;
   career_track: string;
+  /** Position they want to work toward (career_goals.target_credential) */
+  target: string;
 }
 
 interface ScreenBProps {
@@ -52,6 +59,19 @@ export default function ScreenB({
         has_mmc: value as boolean,
         ref_number: '',
       });
+    } else if (field === 'career_track') {
+      // Keep the goal only if it's still offered for the new track
+      const stillOffered = targetGroupsForTrack(value as CareerTrack).some(
+        (g) => g.options.some((o) => o.value === data.target)
+      );
+      onChange({
+        ...data,
+        career_track: value as string,
+        target:
+          stillOffered || data.target === NOT_SURE_TARGET.value
+            ? data.target
+            : '',
+      });
     } else {
       onChange({ ...data, [field]: value });
     }
@@ -61,10 +81,12 @@ export default function ScreenB({
     setTouched({
       ref_number: data.has_mmc,
       career_track: true,
+      target: true,
     });
 
     if (data.has_mmc && refNumberError(data.ref_number)) return;
     if (!data.career_track) return;
+    if (!data.target) return;
 
     onSubmit();
   }
@@ -191,6 +213,50 @@ export default function ScreenB({
         {touched.career_track && !data.career_track && (
           <p className="text-xs text-red-500 mt-1">
             Please select a career track (or &quot;Not Sure Yet&quot;).
+          </p>
+        )}
+      </div>
+
+      {/* Direction — the goal their roadmap is built toward */}
+      <div>
+        <label
+          htmlFor="career_target"
+          className="block text-sm font-medium text-gray-700 mb-2"
+        >
+          What position do you want to work toward?{' '}
+          <span className="text-red-500">*</span>
+        </label>
+        <select
+          id="career_target"
+          value={data.target}
+          onChange={(e) => handleChange('target', e.target.value)}
+          onBlur={() => setTouched((t) => ({ ...t, target: true }))}
+          aria-invalid={touched.target && !data.target}
+          className={`${inputClass} bg-white ${
+            touched.target && !data.target ? 'border-red-400' : ''
+          }`}
+        >
+          <option value="">Select a goal...</option>
+          {targetGroupsForTrack(data.career_track as CareerTrack).map(
+            (group) => (
+              <optgroup key={group.department} label={group.label}>
+                {group.options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </optgroup>
+            )
+          )}
+          <option value={NOT_SURE_TARGET.value}>{NOT_SURE_TARGET.label}</option>
+        </select>
+        <p className="text-xs text-gray-500 mt-1">
+          This sets the goal for your career roadmap. &quot;Not sure yet&quot;
+          is fine, and you can change it anytime.
+        </p>
+        {touched.target && !data.target && (
+          <p className="text-xs text-red-500 mt-1" role="alert">
+            Please pick a goal (or &quot;Not sure yet&quot;).
           </p>
         )}
       </div>

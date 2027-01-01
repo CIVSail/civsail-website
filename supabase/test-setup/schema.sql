@@ -365,7 +365,7 @@ COMMENT ON TABLE "public"."ai_rate_limits" IS 'Sliding-window rate limit log for
 CREATE TABLE IF NOT EXISTS "public"."career_goals" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "user_id" "uuid" NOT NULL,
-    "current_credential" "text" NOT NULL,
+    "current_credential" "text",
     "target_credential" "text" NOT NULL,
     "preferred_route" "text",
     "created_at" timestamp with time zone DEFAULT "now"(),
@@ -379,7 +379,7 @@ CREATE TABLE IF NOT EXISTS "public"."career_goals" (
     CONSTRAINT "career_goals_preferred_route_check" CHECK (("preferred_route" = ANY (ARRAY['oceans'::"text", 'near_coastal'::"text", 'both'::"text"]))),
     CONSTRAINT "career_goals_primary_goal_check" CHECK (("primary_goal" = ANY (ARRAY['upgrade_fast'::"text", 'transition_ashore'::"text", 'fulfill_commitment'::"text", 'maximize_earnings'::"text", 'build_optionality'::"text", 'not_sure_yet'::"text", 'explore_experience'::"text", 'sea_time_for_other'::"text"]))),
     CONSTRAINT "career_goals_secondary_goal_check" CHECK (("secondary_goal" = ANY (ARRAY['upgrade_fast'::"text", 'transition_ashore'::"text", 'fulfill_commitment'::"text", 'maximize_earnings'::"text", 'build_optionality'::"text", 'not_sure_yet'::"text", 'explore_experience'::"text", 'sea_time_for_other'::"text"]))),
-    CONSTRAINT "career_goals_target_credential_check" CHECK (("target_credential" = ANY (ARRAY['third_mate'::"text", 'second_mate'::"text", 'chief_mate'::"text", 'master'::"text", 'third_ae'::"text", 'second_ae'::"text", 'first_ae'::"text", 'chief_engineer'::"text"])))
+    CONSTRAINT "career_goals_target_credential_check" CHECK (("target_credential" = ANY (ARRAY['third_mate'::"text", 'second_mate'::"text", 'chief_mate'::"text", 'master'::"text", 'third_ae'::"text", 'second_ae'::"text", 'first_ae'::"text", 'chief_engineer'::"text", 'able_seaman'::"text", 'qmed'::"text", 'chief_steward'::"text", 'not_sure'::"text"])))
 );
 
 

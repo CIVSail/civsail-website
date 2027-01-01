@@ -23,6 +23,12 @@ import type { SeaServicePeriod } from '@/types/sea-service';
 import { CareerPathView } from '@/components/career-navigator/CareerPathView';
 import { isMscSector, type Sector } from '@/lib/constants/sectors';
 import {
+  CAREER_TARGET_GROUPS,
+  CURRENT_LICENSE_OPTIONS,
+  NOT_SURE_TARGET,
+  careerTargetLabel,
+} from '@/lib/constants/career-targets';
+import {
   CAREER_GOAL_ARCHETYPES,
   type CareerGoalType,
   type CredentialLevel,
@@ -1741,11 +1747,13 @@ function CareerGoalsSection({
   );
   const [selectedSecondary, setSelectedSecondary] =
     useState<CareerGoalType | null>(careerGoal?.secondary_goal || null);
-  const [currentCredential, setCurrentCredential] = useState<CredentialLevel>(
-    careerGoal?.current_credential || 'third_mate'
+  // '' = no officer license yet / no goal picked. No made-up defaults: a
+  // preselected license would silently become someone's saved goal.
+  const [currentCredential, setCurrentCredential] = useState<string>(
+    careerGoal?.current_credential || ''
   );
-  const [targetCredential, setTargetCredential] = useState<CredentialLevel>(
-    careerGoal?.target_credential || 'master'
+  const [targetCredential, setTargetCredential] = useState<string>(
+    careerGoal?.target_credential || ''
   );
 
   // Update state when careerGoal prop changes
@@ -1753,8 +1761,8 @@ function CareerGoalsSection({
     if (careerGoal) {
       setSelectedPrimary(careerGoal.primary_goal || null);
       setSelectedSecondary(careerGoal.secondary_goal || null);
-      setCurrentCredential(careerGoal.current_credential || 'third_mate');
-      setTargetCredential(careerGoal.target_credential || 'master');
+      setCurrentCredential(careerGoal.current_credential || '');
+      setTargetCredential(careerGoal.target_credential || '');
     }
   }, [careerGoal]);
 
@@ -1766,13 +1774,24 @@ function CareerGoalsSection({
   );
 
   async function handleSave() {
-    const { error } = await supabase.from('career_goals').upsert({
-      user_id: userId,
-      primary_goal: selectedPrimary,
-      secondary_goal: selectedSecondary,
-      current_credential: currentCredential,
-      target_credential: targetCredential,
-    });
+    if (!targetCredential) {
+      alert(
+        'Please pick the position you want to work toward (or "Not sure yet").'
+      );
+      return;
+    }
+    // onConflict: one goal row per user. Without it, editing an existing goal
+    // tried to insert a second row and failed.
+    const { error } = await supabase.from('career_goals').upsert(
+      {
+        user_id: userId,
+        primary_goal: selectedPrimary,
+        secondary_goal: selectedSecondary,
+        current_credential: currentCredential || null,
+        target_credential: targetCredential,
+      },
+      { onConflict: 'user_id' }
+    );
 
     if (error) {
       console.error('Error saving career goal:', error);
@@ -1816,15 +1835,15 @@ function CareerGoalsSection({
               </label>
               <select
                 value={currentCredential}
-                onChange={(e) =>
-                  setCurrentCredential(e.target.value as CredentialLevel)
-                }
+                onChange={(e) => setCurrentCredential(e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
               >
-                <option value="third_mate">Third Mate</option>
-                <option value="second_mate">Second Mate</option>
-                <option value="chief_mate">Chief Mate</option>
-                <option value="master">Master</option>
+                <option value="">No officer license yet</option>
+                {CURRENT_LICENSE_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
@@ -1833,14 +1852,22 @@ function CareerGoalsSection({
               </label>
               <select
                 value={targetCredential}
-                onChange={(e) =>
-                  setTargetCredential(e.target.value as CredentialLevel)
-                }
+                onChange={(e) => setTargetCredential(e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
               >
-                <option value="second_mate">Second Mate</option>
-                <option value="chief_mate">Chief Mate</option>
-                <option value="master">Master</option>
+                <option value="">Select a goal...</option>
+                {CAREER_TARGET_GROUPS.map((group) => (
+                  <optgroup key={group.department} label={group.label}>
+                    {group.options.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+                <option value={NOT_SURE_TARGET.value}>
+                  {NOT_SURE_TARGET.label}
+                </option>
               </select>
             </div>
           </div>
@@ -1923,8 +1950,8 @@ function CareerGoalsSection({
         </div>
       ) : (
         <div className="space-y-4">
-          {/* Display Mode */}
-          {!primaryGoal ? (
+          {/* Display Mode — setup saves only the target, so either counts as a goal */}
+          {!primaryGoal && !targetCredential ? (
             <div className="text-center py-8">
               <span className="text-5xl block mb-3">🎯</span>
               <p className="text-gray-600">No career goals set yet</p>
@@ -1941,47 +1968,51 @@ function CareerGoalsSection({
               <div className="grid grid-cols-2 gap-4 p-4 bg-linear-to-r from-blue-50 to-indigo-50 rounded-lg">
                 <div>
                   <p className="text-sm text-gray-600">Current</p>
-                  <p className="font-semibold text-gray-900 capitalize">
-                    {currentCredential?.replace('_', ' ')}
+                  <p className="font-semibold text-gray-900">
+                    {currentCredential
+                      ? careerTargetLabel(currentCredential)
+                      : 'No officer license yet'}
                   </p>
                 </div>
                 <div>
                   <p className="text-sm text-gray-600">Target</p>
-                  <p className="font-semibold text-gray-900 capitalize">
-                    {targetCredential?.replace('_', ' ')}
+                  <p className="font-semibold text-gray-900">
+                    {careerTargetLabel(targetCredential)}
                   </p>
                 </div>
               </div>
 
               {/* Primary Goal */}
-              <div className="p-4 bg-gray-50 rounded-lg">
-                <div className="flex items-start space-x-3">
-                  <span className="text-3xl">{primaryGoal.icon}</span>
-                  <div className="flex-1">
-                    <div className="flex items-center space-x-2">
-                      <span className="px-2 py-1 bg-blue-100 text-blue-700 text-xs font-medium rounded">
-                        Primary
-                      </span>
-                      <span className="font-semibold text-gray-900">
-                        {primaryGoal.label}
-                      </span>
-                    </div>
-                    <p className="text-sm text-gray-600 mt-2">
-                      {primaryGoal.description}
-                    </p>
-                    <div className="mt-3">
-                      <p className="text-xs font-medium text-gray-700 mb-1">
-                        What this means:
+              {primaryGoal && (
+                <div className="p-4 bg-gray-50 rounded-lg">
+                  <div className="flex items-start space-x-3">
+                    <span className="text-3xl">{primaryGoal.icon}</span>
+                    <div className="flex-1">
+                      <div className="flex items-center space-x-2">
+                        <span className="px-2 py-1 bg-blue-100 text-blue-700 text-xs font-medium rounded">
+                          Primary
+                        </span>
+                        <span className="font-semibold text-gray-900">
+                          {primaryGoal.label}
+                        </span>
+                      </div>
+                      <p className="text-sm text-gray-600 mt-2">
+                        {primaryGoal.description}
                       </p>
-                      <ul className="text-xs text-gray-600 space-y-1">
-                        {primaryGoal.systemBehavior.map((behavior, idx) => (
-                          <li key={idx}>• {behavior}</li>
-                        ))}
-                      </ul>
+                      <div className="mt-3">
+                        <p className="text-xs font-medium text-gray-700 mb-1">
+                          What this means:
+                        </p>
+                        <ul className="text-xs text-gray-600 space-y-1">
+                          {primaryGoal.systemBehavior.map((behavior, idx) => (
+                            <li key={idx}>• {behavior}</li>
+                          ))}
+                        </ul>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
+              )}
 
               {/* Secondary Goal */}
               {secondaryGoal && (
