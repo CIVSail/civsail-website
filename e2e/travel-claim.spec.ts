@@ -323,7 +323,9 @@ test('a resumed draft keeps the answers and asks for the files again', async ({ 
   expect((await openPdf(await download(page))).widths).toEqual([612, 612, 301]);
 });
 
-test('a final claim saves the forms only, and removes the draft', async ({ page, account }) => {
+test('a final claim saves the whole PDF, and removes the draft', async ({ page, account }) => {
+  const dialogs: string[] = [];
+  page.on('dialog', (dialog) => dialogs.push(dialog.message()));
   await signInToUpload(page);
   await goTo(page, 'Trip Info');
   await fillTraveler(page);
@@ -334,8 +336,20 @@ test('a final claim saves the forms only, and removes the draft', async ({ page,
   await addLeg(page);
   await goTo(page, 'Review');
   await page.getByLabel('Choose file for orders').setInputFiles(await makeDocument('orders.pdf', 301));
+
+  // A file that can't be added stops it, and nothing is saved
+  const broken = { name: 'ticket.pdf', mimeType: 'application/pdf', buffer: Buffer.from('broken') };
+  await page.getByLabel('Add files').setInputFiles(broken);
+  await expect(page.getByText('ticket.pdf')).toBeVisible();
+  await finalize.click();
+  await expect.poll(() => dialogs.at(-1)).toContain('"ticket.pdf" can\'t be added to your PDF');
+  expect(account.files).toEqual({});
+  expect(account.finalClaims).toEqual([]);
+  await page.getByRole('button', { name: 'Leave ticket.pdf out of the PDF' }).click();
+
   await finalize.click();
   await expect(page.getByText('Your travel claim is final')).toBeVisible();
+  expect(dialogs.at(-1)).toContain("Your PDF doesn't have your itinerary. Finalize this claim?");
 
   expect(account.draft).toBeNull();
   expect(account.finalClaims).toHaveLength(1);
@@ -347,8 +361,8 @@ test('a final claim saves the forms only, and removes the draft', async ({ page,
   const saved = await PDFDocument.load(
     upload.subarray(upload.indexOf('%PDF'), upload.lastIndexOf('%%EOF') + 5)
   );
-  expect(saved.getPages().map((savedPage) => savedPage.getWidth())).toEqual(FORM_PAGES);
+  expect(saved.getPages().map((savedPage) => savedPage.getWidth())).toEqual([...FORM_PAGES, 301]);
 
-  // The documents are still on the page, so the full PDF can be downloaded
+  // It can still be downloaded from this page too
   expect((await openPdf(await download(page))).widths).toEqual([...FORM_PAGES, 301]);
 });

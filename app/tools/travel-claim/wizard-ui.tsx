@@ -441,7 +441,8 @@ export function UploadNotice() {
   return (
     <p className="mb-4 text-sm text-gray-600">
       Your files are sent to OpenAI to be read, and OpenAI can keep them for up to 30 days. CIVSail
-      doesn&apos;t keep them. Check everything that gets filled in.
+      only keeps them if you finalize your claim, which saves them to your account in one PDF. You
+      can delete it there. Check everything that gets filled in.
     </p>
   );
 }

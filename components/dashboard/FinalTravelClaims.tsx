@@ -8,6 +8,7 @@ import {
   deleteFinalClaim,
   type FinalClaim,
 } from '@/app/tools/travel-claim/claim-draft';
+import { getClaimFileName } from '@/app/tools/travel-claim/claim-documents';
 
 function claimTitle({ answers }: FinalClaim): string {
   if (!answers) return 'Travel claim';
@@ -55,7 +56,9 @@ export default function FinalTravelClaims({
         const url = URL.createObjectURL(data);
         const a = document.createElement('a');
         a.href = url;
-        a.download = claim.packagePath.split('/').pop() ?? 'travel-claim.pdf';
+        a.download = claim.answers
+          ? getClaimFileName(claim.answers.formData, new Date(claim.finalizedAt))
+          : 'travel-claim.pdf';
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -98,7 +101,8 @@ export default function FinalTravelClaims({
     <div className="bg-white rounded-2xl shadow-lg p-6">
       <h2 className="text-xl font-semibold text-gray-900">Final Travel Claims</h2>
       <p className="text-sm text-gray-600 mt-1 mb-4">
-        These are read-only. To fix a mistake, copy the claim into a new draft.
+        These are read-only. To fix a mistake, copy the claim into a new draft and add its documents
+        again.
       </p>
       {error && (
         <p role="alert" className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">

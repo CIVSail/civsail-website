@@ -63,8 +63,9 @@ export function ClaimDocuments({
     >
       <p className="text-sm text-gray-600">
         These go in your PDF after the forms, in this order. If the same file is listed twice, it
-        only goes in once. Adding a file here doesn&apos;t upload it. Files aren&apos;t saved with
-        your draft, so add them again if you leave or reload this page.
+        only goes in once. Files you add here stay on your device unless you finalize your claim,
+        which saves them to your account in the PDF. They aren&apos;t saved with your draft, so add
+        them again if you leave or reload this page.
       </p>
       {documents.some(({ uploadedName, file }) => uploadedName && !file) && (
         <div className="mt-4">

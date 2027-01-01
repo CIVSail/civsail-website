@@ -2,13 +2,12 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { PDFDocument, PDFName, PDFSignature } from 'pdf-lib';
-import { findCopy, listClaimDocuments } from './claim-documents';
+import { findCopy, getClaimFileName, listClaimDocuments } from './claim-documents';
 import {
   FormFillError,
   generateCompTimePDF,
   generateDD1351PDF,
   generateTravelClaimPackage,
-  getClaimFileName,
 } from './pdf-generator';
 import { AdditionalExpense, ItineraryLeg, TravelClaimForm } from './types';
 
@@ -263,6 +262,8 @@ test('the file name has the last name, order number and date', () => {
     /^Sample_N842-2026-12_\d{8}\.pdf$/
   );
   assert.match(getClaimFileName(claim({ travelOrdersIssued: false })), /^Sample_\d{8}\.pdf$/);
+  // A saved claim keeps the date it was finalized
+  assert.equal(getClaimFileName(claim(), new Date(2026, 10, 3)), 'Sample_TESTORD0001_20261103.pdf');
 });
 
 test('documents are listed in order, and ones from an earlier visit are missing', () => {
