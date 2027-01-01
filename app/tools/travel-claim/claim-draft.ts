@@ -70,6 +70,7 @@ const ReceiptSchema = z.object({
   date: z.string().optional(),
   dateRange: z.object({ start: z.string(), end: z.string() }).optional(),
   category: z.enum(['lodging', 'meal', 'ground_transport', 'baggage', 'other']).optional(),
+  paidWithGTCC: z.boolean().optional(),
   location: z.string().optional(),
   confidence: z.number(),
   linkedLegId: z.string().nullish(),

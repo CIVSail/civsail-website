@@ -118,7 +118,7 @@ export function ExpensesStep({
           description: receipt.vendor ?? '',
           // The claim is in dollars, so an amount in another currency has to be converted first
           amount: receipt.currency ? 0 : receipt.amount ?? 0,
-          paidWithGTCC: false,
+          paidWithGTCC: receipt.paidWithGTCC ?? false,
         },
       ],
     }));
@@ -318,7 +318,8 @@ export function ExpensesStep({
           >
             <div className="flex items-center justify-between gap-4">
               <p className="text-sm text-gray-600">
-                Upload receipts or drop them here, then add the ones you are claiming to your expenses. Check the amount after adding.
+                Upload receipts or drop them here, then add the ones you are claiming to your expenses.
+                Check the amount, and tick &quot;Paid with GTCC&quot; if you used your government travel card.
               </p>
               <label className="inline-flex items-center justify-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium">
                 Add receipts

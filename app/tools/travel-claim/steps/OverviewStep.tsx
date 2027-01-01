@@ -317,7 +317,7 @@ export function OverviewStep({
               onChange={(v) =>
                 setFormData({ ...formData, authorizationNumber: v })
               }
-              placeholder="N842-2024-12345"
+              placeholder="A1B2C3"
             />
           </div>
         </div>
