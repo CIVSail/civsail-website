@@ -3,7 +3,7 @@
  * Uses pdf-lib to fill DD 1351-2 and Comp Time for Travel forms
  */
 
-import { PDFDocument, PDFFont, PDFName } from 'pdf-lib';
+import { PDFDocument, PDFFont, PDFName, PDFPage, PDFRef } from 'pdf-lib';
 import {
   CompTimeCalculation,
   TravelClaimForm,
@@ -663,52 +663,97 @@ function toFormFillError(formName: string, cause: unknown): FormFillError {
 // DOWNLOAD FUNCTIONS
 // ============================================
 
-/**
- * Generate the PDFs and trigger downloads
- */
-export async function generateAndDownloadPDFs(
-  formData: TravelClaimForm
-): Promise<void> {
-  // Fill in both forms before downloading either, so a failure never leaves half a claim
-  const dd1351Bytes = await generateDD1351PDF(formData);
-  const compTimeBytes = await generateCompTimePDF(formData);
+/** Download the whole claim as one PDF: the forms, then the documents in the order given */
+export async function downloadClaim(formData: TravelClaimForm, documents: File[]): Promise<void> {
+  const pdfBytes = await generateTravelClaimPackage(formData, documents);
+  downloadPDF(pdfBytes, getClaimFileName(formData));
+}
 
-  const lastName = formData.traveler.lastName || 'Traveler';
-  downloadPDF(dd1351Bytes, `DD1351-2_${lastName}_${getDateString()}.pdf`);
-
-  if (compTimeBytes) {
-    // Small delay between downloads
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
-    downloadPDF(compTimeBytes, `CompTime_${lastName}_${getDateString()}.pdf`);
-  }
+/** LastName_OrderNumber_Date.pdf. Leaves out the order number when there isn't one. */
+export function getClaimFileName(formData: TravelClaimForm): string {
+  const { traveler, travelOrdersIssued, authorizationNumber } = formData;
+  const parts = [
+    traveler.lastName.trim() || 'Traveler',
+    travelOrdersIssued ? authorizationNumber.trim() : '',
+    getDateString(),
+  ];
+  return `${parts
+    .filter(Boolean)
+    // Windows and Mac don't allow some of these characters in a file name
+    .map((part) => part.replace(/[\\/:*?"<>|\s]+/g, '-'))
+    .join('_')}.pdf`;
 }
 
 export async function generateTravelClaimPackage(
-  formData: TravelClaimForm
+  formData: TravelClaimForm,
+  documents: File[] = []
 ): Promise<Uint8Array> {
-  const dd1351Bytes = await generateDD1351PDF(formData);
+  // Everything is added to the voucher, because copying its pages breaks its signature boxes
+  const packageDoc = await PDFDocument.load(await generateDD1351PDF(formData));
+
   const compTimeBytes = await generateCompTimePDF(formData);
-  const packageDoc = await PDFDocument.create();
-
-  const dd1351Doc = await PDFDocument.load(dd1351Bytes, { ignoreEncryption: true });
-
-  const dd1351Pages = await packageDoc.copyPages(
-    dd1351Doc,
-    dd1351Doc.getPageIndices()
-  );
-  dd1351Pages.forEach((page) => packageDoc.addPage(page));
-
   if (compTimeBytes) {
-    const compTimeDoc = await PDFDocument.load(compTimeBytes, { ignoreEncryption: true });
-    const compPages = await packageDoc.copyPages(
-      compTimeDoc,
-      compTimeDoc.getPageIndices()
-    );
-    compPages.forEach((page) => packageDoc.addPage(page));
+    const [formPage] = await appendPages(packageDoc, await PDFDocument.load(compTimeBytes));
+    // Lists the boxes in the new file, so they can still be typed in
+    const { acroForm } = packageDoc.getForm();
+    formPage.node.Annots()?.asArray().forEach((box) => {
+      if (box instanceof PDFRef) acroForm.addField(box);
+    });
+  }
+
+  for (const file of documents) {
+    try {
+      await appendDocument(packageDoc, file);
+    } catch (e) {
+      throw new FormFillError(
+        `"${file.name}" can't be added to your PDF. It may be locked with a password or damaged. Print it to a new PDF and choose that one, or remove it from your documents.`,
+        { cause: e }
+      );
+    }
   }
 
   return await packageDoc.save();
+}
+
+async function appendPages(target: PDFDocument, source: PDFDocument): Promise<PDFPage[]> {
+  for (const page of source.getPages()) {
+    const boxes = page.node.Annots();
+    // Turning a form into plain text leaves links to boxes that no longer exist
+    for (let i = (boxes?.size() ?? 0) - 1; i >= 0; i--) {
+      if (!boxes?.lookup(i)) boxes?.remove(i);
+    }
+  }
+  const pages = await target.copyPages(source, source.getPageIndices());
+  return pages.map((page) => target.addPage(page));
+}
+
+/** Add an uploaded PDF, or a photo on a page of its own. Photos are always JPEG by now. */
+async function appendDocument(packageDoc: PDFDocument, file: File): Promise<void> {
+  const bytes = await file.arrayBuffer();
+
+  if (file.type === 'image/jpeg') {
+    const photo = await packageDoc.embedJpg(bytes);
+    // Letter paper, sideways for a wide photo, with half-inch margins
+    const [pageWidth, pageHeight] = photo.width > photo.height ? [792, 612] : [612, 792];
+    const { width, height } = photo.scaleToFit(pageWidth - 72, pageHeight - 72);
+    packageDoc.addPage([pageWidth, pageHeight]).drawImage(photo, {
+      x: (pageWidth - width) / 2,
+      y: (pageHeight - height) / 2,
+      width,
+      height,
+    });
+    return;
+  }
+
+  let source = await PDFDocument.load(bytes);
+  try {
+    // Orders can be a fillable form, and its answers can disappear when a page is copied
+    source.getForm().flatten();
+  } catch {
+    // Some forms can't be flattened, such as signed ones. Start again from the untouched file.
+    source = await PDFDocument.load(bytes);
+  }
+  await appendPages(packageDoc, source);
 }
 
 /**

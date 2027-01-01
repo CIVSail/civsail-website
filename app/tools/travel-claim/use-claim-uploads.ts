@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ClaimFiles, EXTRA_FILE_PREFIX } from './claim-documents';
 import {
   applyOrders,
   DocumentFields,
@@ -14,7 +15,7 @@ import type { ClaimStepProps } from './wizard-ui';
 const UNREADABLE = 'We could not read this document. Try a clearer scan, or enter the details manually.';
 
 /** Phone photos are often over the size limit or HEIC. A JPEG copy fixes both, and drops the GPS location. */
-async function shrinkPhoto(file: File): Promise<Blob> {
+async function shrinkPhoto(file: File): Promise<File> {
   const photo = await createImageBitmap(file).catch(() => {
     throw new Error('This photo could not be opened. Save it as a JPG or PNG, or enter the details manually.');
   });
@@ -30,15 +31,24 @@ async function shrinkPhoto(file: File): Promise<Blob> {
   context.drawImage(photo, 0, 0, canvas.width, canvas.height);
   return new Promise((resolve, reject) =>
     canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error(UNREADABLE))),
+      (blob) =>
+        blob
+          ? resolve(new File([blob], file.name, { type: 'image/jpeg' }))
+          : reject(new Error(UNREADABLE)),
       'image/jpeg',
       0.85
     )
   );
 }
 
-async function readDocument<K extends DocumentKind>(kind: K, file: File): Promise<DocumentFields<K>> {
-  const upload = file.type.startsWith('image/') ? await shrinkPhoto(file) : file;
+// Windows gives HEIC photos no type, so anything that isn't a PDF is opened as a photo
+const prepareFile = async (file: File) =>
+  file.type === 'application/pdf' ? file : shrinkPhoto(file);
+
+async function readDocument<K extends DocumentKind>(
+  kind: K,
+  upload: File
+): Promise<DocumentFields<K>> {
   if (upload.size > MAX_UPLOAD_BYTES) {
     throw new Error('This file is over 4 MB. Try a smaller scan, or enter the details manually.');
   }
@@ -84,6 +94,7 @@ export function useClaimUploads({
     itinerary: null,
     receipts: null,
   } as Record<'orders' | 'itinerary' | 'receipts', string | null>);
+  const [files, setFiles] = useState<ClaimFiles>({});
   const isBusy = Object.values(uploadStatus).some(
     (status) => status === 'extracting'
   );
@@ -103,7 +114,9 @@ export function useClaimUploads({
     if (!file) return;
     updateUploadStatus('orders', 'extracting', null);
     try {
-      const orders = await readDocument('orders', file);
+      const upload = await prepareFile(file);
+      const orders = await readDocument('orders', upload);
+      setFiles((prev) => ({ ...prev, orders: upload }));
       setFormData((prev) => ({ ...applyOrders(prev, orders), ordersFileName: file.name }));
 
       const route = [
@@ -123,7 +136,9 @@ export function useClaimUploads({
     if (!file) return;
     updateUploadStatus('itinerary', 'extracting', null);
     try {
-      const itinerary = toItineraryLegs(await readDocument('itinerary', file));
+      const upload = await prepareFile(file);
+      const itinerary = toItineraryLegs(await readDocument('itinerary', upload));
+      setFiles((prev) => ({ ...prev, itinerary: upload }));
       setFormData((prev) => ({ ...prev, itinerary, itineraryFileName: file.name }));
       updateUploadStatus('itinerary', 'ready');
     } catch (err) {
@@ -131,7 +146,29 @@ export function useClaimUploads({
     }
   };
 
+  /** Adds a file to the claim's PDF without reading it, so it never leaves the browser */
+  const attachFile = async (slot: string, file: File) => {
+    const prepared = await prepareFile(file);
+    setFiles((prev) => ({ ...prev, [slot]: prepared }));
+  };
+
+  const attachExtraFiles = (extraFiles: File[]) => {
+    const now = Date.now();
+    return Promise.all(
+      extraFiles.map((file, index) => attachFile(`${EXTRA_FILE_PREFIX}${now}-${index}`, file))
+    );
+  };
+
+  const detachFile = (slot: string) => {
+    setFiles((prev) => {
+      const next = { ...prev };
+      delete next[slot];
+      return next;
+    });
+  };
+
   const removeOrders = () => {
+    detachFile('orders');
     setFormData((prev) => ({ ...prev, ordersFileName: undefined }));
     updateUploadStatus(
       'orders',
@@ -148,6 +185,7 @@ export function useClaimUploads({
     ) {
       return;
     }
+    detachFile('itinerary');
     setFormData((prev) => ({
       ...prev,
       itinerary: prev.itinerary.filter((leg) => !isFromFile(leg)),
@@ -156,21 +194,34 @@ export function useClaimUploads({
     updateUploadStatus('itinerary', 'idle', null);
   };
 
-  const handleReceiptFilesUpload = async (files: File[]) => {
-    if (files.length === 0) return;
+  const handleReceiptFilesUpload = async (receiptFiles: File[]) => {
+    if (receiptFiles.length === 0) return;
     updateUploadStatus('receipts', 'extracting', null);
-    const results = await Promise.allSettled(files.map((file) => readDocument('receipt', file)));
+    const results = await Promise.allSettled(
+      receiptFiles.map(async (file) => {
+        const upload = await prepareFile(file);
+        return { upload, fields: await readDocument('receipt', upload) };
+      })
+    );
 
     const now = Date.now();
+    const receiptId = (index: number) => `receipt-${now}-${index}`;
+    setFiles((prev) => {
+      const next = { ...prev };
+      results.forEach((result, index) => {
+        if (result.status === 'fulfilled') next[receiptId(index)] = result.value.upload;
+      });
+      return next;
+    });
     setFormData((prev) => {
       const receipts: ReceiptItem[] = [...(prev.receipts ?? [])];
       results.forEach((result, index) => {
         if (result.status === 'rejected') return;
         receipts.push(
           toReceiptItem(
-            result.value,
-            `receipt-${now}-${index}`,
-            files[index].name,
+            result.value.fields,
+            receiptId(index),
+            receiptFiles[index].name,
             receipts,
             prev.itinerary
           )
@@ -181,7 +232,7 @@ export function useClaimUploads({
 
     // The receipts that worked are kept, so name the ones that didn't
     const problems = results.flatMap((result, index) =>
-      result.status === 'rejected' ? [`${files[index].name}: ${messageOf(result.reason)}`] : []
+      result.status === 'rejected' ? [`${receiptFiles[index].name}: ${messageOf(result.reason)}`] : []
     );
     if (problems.length > 0) updateUploadStatus('receipts', 'error', problems.join(' '));
     else updateUploadStatus('receipts', 'ready');
@@ -191,6 +242,10 @@ export function useClaimUploads({
     uploadStatus,
     uploadErrors,
     isBusy,
+    files,
+    attachFile,
+    attachExtraFiles,
+    detachFile,
     updateUploadStatus,
     handleOrdersUpload,
     handleItineraryUpload,
