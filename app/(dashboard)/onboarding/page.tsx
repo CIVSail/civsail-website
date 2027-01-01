@@ -100,6 +100,7 @@ export default function OnboardingPage() {
     has_mmc: true,
     ref_number: '',
     career_track: '',
+    target: '',
   });
 
   // Load any answers saved on an earlier visit
@@ -116,6 +117,13 @@ export default function OnboardingPage() {
         return;
       }
       setUser({ id: authUser.id, email: authUser.email });
+
+      // The goal lives in career_goals, the rest of setup in profiles
+      const { data: savedGoal } = await supabase
+        .from('career_goals')
+        .select('target_credential')
+        .eq('user_id', authUser.id)
+        .maybeSingle();
 
       const { data: saved, error: loadError } = await supabase
         .from('profiles')
@@ -142,6 +150,7 @@ export default function OnboardingPage() {
           has_mmc: saved.has_mmc ?? true,
           ref_number: saved.ref_number ?? '',
           career_track: saved.career_track ?? '',
+          target: savedGoal?.target_credential ?? '',
         });
         if (a.first_name || a.last_name || a.sector) setResumed(true);
         if (isScreenAComplete(a)) setCurrentScreen('B');
@@ -173,6 +182,22 @@ export default function OnboardingPage() {
       if (saveError) {
         // Non-fatal: the final submit saves everything again
         console.error('[Onboarding] Draft save failed:', saveError.message);
+      }
+
+      // The goal is stored separately; save it too so it survives a return visit
+      if (!saveError && screenBData.target) {
+        const { error: goalError } = await supabase
+          .from('career_goals')
+          .upsert(
+            { user_id: user.id, target_credential: screenBData.target },
+            { onConflict: 'user_id' }
+          );
+        if (goalError) {
+          console.error(
+            '[Onboarding] Goal draft save failed:',
+            goalError.message
+          );
+        }
       }
     }, AUTOSAVE_DELAY_MS);
 
@@ -224,6 +249,24 @@ export default function OnboardingPage() {
         .upsert(profileData, { onConflict: 'user_id' });
 
       if (profileError) throw profileError;
+
+      // Save their goal. Upserting only target_credential keeps any current
+      // license they may have entered before. Non-fatal: the dashboard's
+      // Career Goals section lets them set it again if this fails.
+      if (screenBData.target) {
+        const { error: goalError } = await supabase
+          .from('career_goals')
+          .upsert(
+            { user_id: user.id, target_credential: screenBData.target },
+            { onConflict: 'user_id' }
+          );
+        if (goalError) {
+          console.error(
+            '[Onboarding] Career goal save failed:',
+            goalError.message
+          );
+        }
+      }
 
       // If the user has an MMC, fire the NMC lookup immediately.
       // This creates a pending nmc_verifications row and kicks off credential fetching
