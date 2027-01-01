@@ -256,6 +256,8 @@ export interface ReceiptItem {
   date?: string;
   dateRange?: ReceiptDateRange;
   category?: ReceiptCategory;
+  /** True when the receipt says it was paid with the government travel card */
+  paidWithGTCC?: boolean;
   location?: string;
   confidence: number;
   linkedLegId?: string | null;

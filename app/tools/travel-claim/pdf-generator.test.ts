@@ -59,7 +59,7 @@ const claim = (changes: Partial<TravelClaimForm> = {}): TravelClaimForm => ({
   },
   tripStart: { type: 'HOR', details: 'Norfolk, VA' },
   tripEnd: { type: 'Airport', details: 'San Diego, CA' },
-  authorizationNumber: 'TESTORD0001',
+  authorizationNumber: 'TEST01',
   travelOrdersIssued: true,
   purpose: 'Going to Training',
   travelType: 'CONUS',
@@ -107,7 +107,7 @@ test('voucher: the traveler, orders and trip go in the right boxes', async () =>
   assert.equal(text('#subform[3].TextField2[0]'), 'Sample, Jordan A');
   assert.equal(text('#subform[3].TextField2[1]'), 'GS-9');
   assert.equal(text('four[0].TextField2[0]'), '0000000000');
-  assert.equal(text('#subform[5].TextField2[8]'), 'TESTORD0001');
+  assert.equal(text('#subform[5].TextField2[8]'), 'TEST01');
   assert.equal(text('#subform[6].DecimalField2[0]'), '$150.00');
   assert.equal(text('#subform[7].DecimalField2[1]'), '2026');
   assert.equal(text('#subform[8].TextField5[0]'), '11/16');
@@ -167,7 +167,7 @@ test('comp time form: times, hours and totals go in the right boxes', async () =
   const { text, isChecked } = await openForm(await generateCompTimePDF(claim()));
   assert.equal(text('Full_Name_1'), 'Sample, Jordan A');
   assert.equal(isChecked('Checkbox_1'), true);
-  assert.equal(text('Text_5'), 'TESTORD0001');
+  assert.equal(text('Text_5'), 'TEST01');
   assert.equal(text('Text_6'), '');
   // Local time, then the same moment on the departure city's clock
   assert.deepEqual([text('Text_7'), text('Text_21')], ['11/16 1700', '11/16 1700']);
@@ -256,14 +256,14 @@ test('one PDF: a locked document stops the download and is named', async () => {
 });
 
 test('the file name has the last name, order number and date', () => {
-  assert.match(getClaimFileName(claim()), /^Sample_TESTORD0001_\d{8}\.pdf$/);
+  assert.match(getClaimFileName(claim()), /^Sample_TEST01_\d{8}\.pdf$/);
   assert.match(
     getClaimFileName(claim({ authorizationNumber: 'N842/2026: 12' })),
     /^Sample_N842-2026-12_\d{8}\.pdf$/
   );
   assert.match(getClaimFileName(claim({ travelOrdersIssued: false })), /^Sample_\d{8}\.pdf$/);
   // A saved claim keeps the date it was finalized
-  assert.equal(getClaimFileName(claim(), new Date(2026, 10, 3)), 'Sample_TESTORD0001_20261103.pdf');
+  assert.equal(getClaimFileName(claim(), new Date(2026, 10, 3)), 'Sample_TEST01_20261103.pdf');
 });
 
 test('documents are listed in order, and ones from an earlier visit are missing', () => {

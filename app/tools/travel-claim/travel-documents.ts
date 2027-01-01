@@ -90,6 +90,16 @@ export const DOCUMENT_SCHEMAS = {
     stayStart: date.describe('YYYY-MM-DD. First day of a hotel stay or rental, otherwise null'),
     stayEnd: date.describe('YYYY-MM-DD. Last day of a hotel stay or rental, otherwise null'),
     category: z.enum(['lodging', 'meal', 'ground_transport', 'baggage', 'other']).nullable(),
+    // Quoting the words first makes the answer below reliable
+    payment: z
+      .string()
+      .nullable()
+      .describe('The words that say how it was paid, exactly as printed, without card numbers'),
+    paidWithGTCC: z
+      .boolean()
+      .describe(
+        'True only if those words name a government travel card (GTCC). A card brand alone, such as Visa, is not enough'
+      ),
     isHardToRead: z.boolean().describe('True if any value above may be wrong'),
   }),
 };
@@ -182,6 +192,7 @@ export function toReceiptItem(
     date: receipt.date ?? undefined,
     dateRange: stayStart && stayEnd ? { start: stayStart, end: stayEnd } : undefined,
     category: receipt.category ?? undefined,
+    paidWithGTCC: receipt.paidWithGTCC,
     // Under 0.75 asks the mariner to confirm it
     confidence: receipt.isHardToRead || total === null || !receipt.date ? 0.5 : 1,
     linkedLegId: linkedLeg?.id ?? null,

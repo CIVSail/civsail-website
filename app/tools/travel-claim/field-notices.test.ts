@@ -42,7 +42,7 @@ const claim = (changes: Partial<TravelClaimForm> = {}): TravelClaimForm => ({
   traveler,
   tripStart: { type: 'HOR', details: 'Norfolk, VA' },
   tripEnd: { type: 'Airport', details: 'San Diego, CA' },
-  authorizationNumber: 'TESTORD0001',
+  authorizationNumber: 'TEST01',
   travelOrdersIssued: true,
   purpose: 'Going to Training',
   travelType: 'CONUS',
@@ -105,6 +105,15 @@ test('phone numbers from the U.S. and other countries are accepted', () => {
   }
   for (const phone of ['555-0123', '0123456789', '5555555555', '+39 081', '390815681234']) {
     assert.deepEqual(idsForTraveler({ phone }), ['phone'], phone);
+  }
+});
+
+test('an order number has 6 letters and numbers', () => {
+  for (const authorizationNumber of ['A1B2C3', 'a1b2c3 ', '']) {
+    assert.deepEqual(idsFor({ authorizationNumber }), [], authorizationNumber);
+  }
+  for (const authorizationNumber of ['A1B2C', 'A1B2C3D', 'N842-2024-12345', 'ORDERS']) {
+    assert.deepEqual(idsFor({ authorizationNumber }), ['authNumber'], authorizationNumber);
   }
 });
 

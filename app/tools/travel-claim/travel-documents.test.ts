@@ -28,6 +28,8 @@ const taxi: Receipt = {
   stayStart: null,
   stayEnd: null,
   category: 'ground_transport',
+  payment: 'Paid by personal card',
+  paidWithGTCC: false,
   isHardToRead: false,
 };
 
@@ -70,6 +72,9 @@ test('receipts flag duplicates, other currencies and anything uncertain', () => 
   assert.equal(toReceiptItem(taxi, 'r2', 'again.pdf', [first], []).duplicateOf, 'taxi.pdf');
   assert.equal(toReceiptItem({ ...taxi, total: 43 }, 'r3', 'b.pdf', [first], []).duplicateOf, null);
   assert.equal(toReceiptItem({ ...taxi, currency: 'EUR' }, 'r4', 'c.pdf', [], []).currency, 'EUR');
+  // Card charges are repaid to the card, not to the mariner
+  assert.equal(first.paidWithGTCC, false);
+  assert.equal(toReceiptItem({ ...taxi, paidWithGTCC: true }, 'r6', 'e.pdf', [], []).paidWithGTCC, true);
   for (const unsure of [{ total: null }, { date: null }, { isHardToRead: true }]) {
     assert.ok(toReceiptItem({ ...taxi, ...unsure }, 'r5', 'd.pdf', [], []).confidence < 0.75);
   }
@@ -83,7 +88,7 @@ test("orders fill in the claim but don't replace the mariner's name", () => {
     traveler: { firstName: 'Jo', middleInitial: '', lastName: '', grade: 7 },
   } as TravelClaimForm;
   const orders: DocumentFields<'orders'> = {
-    orderNumber: 'TESTORD0001',
+    orderNumber: 'TEST01',
     firstName: 'Jordan',
     middleInitial: 'Q',
     lastName: 'Sample',
@@ -95,7 +100,7 @@ test("orders fill in the claim but don't replace the mariner's name", () => {
   };
   const { traveler, ...claim } = applyOrders(form, orders);
   assert.deepEqual(claim, {
-    authorizationNumber: 'TESTORD0001',
+    authorizationNumber: 'TEST01',
     purpose: 'Going to Training',
     travelType: 'CONUS',
   });

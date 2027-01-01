@@ -142,7 +142,9 @@ export function getFieldNotices(formData: TravelClaimForm, today = new Date()): 
     'authNumber',
     'Travel authorization number',
     formData.authorizationNumber,
-    () => !/\d/.test(formData.authorizationNumber) && 'This usually has numbers in it.'
+    () =>
+      !/^(?=.*\d)[a-z\d]{6}$/i.test(formData.authorizationNumber.trim()) &&
+      'This usually has 6 letters and numbers, such as A1B2C3.'
   );
   // The fields below can be hidden, so only check the ones the mariner can see and correct
   const { customPurpose = '', transportationExplanation = '' } = formData;

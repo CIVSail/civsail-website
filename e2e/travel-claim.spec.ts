@@ -100,7 +100,7 @@ const answerUploads = (page: Page, status: number, json: object) =>
   page.route('**/api/ocr/process-travel-receipt', (route) => route.fulfill({ status, json }));
 
 const ORDERS = {
-  orderNumber: 'TESTORD0001',
+  orderNumber: 'TEST01',
   firstName: 'Jordan',
   middleInitial: 'A',
   lastName: 'Sample',
@@ -109,6 +109,19 @@ const ORDERS = {
   travelType: 'CONUS',
   from: 'Norfolk, VA',
   to: 'San Diego, CA',
+};
+
+const RECEIPT = {
+  vendor: 'Sample Air',
+  total: 35,
+  currency: 'USD',
+  date: '2026-11-16',
+  stayStart: null,
+  stayEnd: null,
+  category: 'baggage',
+  payment: 'Paid by government travel card',
+  paidWithGTCC: true,
+  isHardToRead: false,
 };
 
 /** Steps can't be opened from the top of the page until they've been reached once */
@@ -133,7 +146,7 @@ async function fillTraveler(page: Page) {
   await page.locator('#firstName').fill('Jordan');
   await page.locator('#lastName').fill('Sample');
   await page.locator('#dodId').fill('0000000000');
-  await page.locator('#authNumber').fill('TESTORD0001');
+  await page.locator('#authNumber').fill('TEST01');
 }
 
 /** Norfolk to San Diego after work, so there is comp time to request */
@@ -189,7 +202,7 @@ test('a guest fills in a whole claim by hand and downloads one PDF', async ({ pa
   await expect(page.getByText('parking.pdf')).toBeVisible();
 
   const file = await download(page);
-  expect(file.suggestedFilename()).toMatch(/^Sample_TESTORD0001_\d{8}\.pdf$/);
+  expect(file.suggestedFilename()).toMatch(/^Sample_TEST01_\d{8}\.pdf$/);
   const pdf = await openPdf(file);
   expect(pdf.widths).toEqual([...FORM_PAGES, 301, 303]);
   expect(pdf.text('Full_Name_1')).toBe('Sample, Jordan');
@@ -240,6 +253,20 @@ test('a document that cannot be read can still be entered by hand and added', as
   expect((await openPdf(await download(page))).widths).toEqual([...FORM_PAGES, 301]);
 });
 
+test('a receipt paid with the government travel card is not claimed as out of pocket', async ({ page }) => {
+  await answerUploads(page, 200, { success: true, fields: RECEIPT });
+  await signInToUpload(page);
+  await goTo(page, 'Expenses');
+  await page.getByLabel('Add receipts').setInputFiles(await makeDocument('bag.pdf', 301));
+  await page.getByRole('button', { name: 'Add to expenses' }).click();
+  await expect(page.getByLabel('Paid with GTCC')).toBeChecked();
+  await expect(page.getByText('GTCC Split Disbursement')).toBeVisible();
+
+  // The mariner can still correct it
+  await page.getByLabel('Paid with GTCC').uncheck();
+  await expect(page.getByText('GTCC Split Disbursement')).toHaveCount(0);
+});
+
 test('an exact copy of a receipt is refused, and is never read twice', async ({ page }) => {
   let timesRead = 0;
   await page.route('**/api/ocr/process-travel-receipt', async (route) => {
@@ -249,16 +276,7 @@ test('an exact copy of a receipt is refused, and is never read twice', async ({ 
     await route.fulfill({
       json: {
         success: true,
-        fields: {
-          vendor: `Shop ${reading}`,
-          total: reading,
-          currency: 'USD',
-          date: '2026-11-16',
-          stayStart: null,
-          stayEnd: null,
-          category: 'other',
-          isHardToRead: false,
-        },
+        fields: { ...RECEIPT, vendor: `Shop ${reading}`, total: reading },
       },
     });
   });
@@ -306,13 +324,13 @@ test('a resumed draft keeps the answers and asks for the files again', async ({ 
   await page.locator('input[type="file"]').first().setInputFiles(orders);
   await expect(page.getByText('orders.pdf')).toBeVisible();
   await expect(page.getByText('Draft saved to your account.')).toBeVisible();
-  expect(JSON.stringify(account.draft)).toContain('TESTORD0001');
+  expect(JSON.stringify(account.draft)).toContain('TEST01');
 
   await page.reload();
   await page.getByRole('button', { name: 'Resume draft' }).click();
   await goTo(page, 'Trip Info');
   await expect(page.locator('#lastName')).toHaveValue('Sample');
-  await expect(page.locator('#authNumber')).toHaveValue('TESTORD0001');
+  await expect(page.locator('#authNumber')).toHaveValue('TEST01');
 
   await goTo(page, 'Review');
   await expect(page.getByText('orders.pdf: choose it again')).toBeVisible();
