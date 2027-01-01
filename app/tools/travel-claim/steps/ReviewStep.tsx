@@ -1,5 +1,6 @@
 /** Step 6: check everything, then download or save */
 
+import { useContext } from 'react';
 import SaveToAccount from '@/components/tools/SaveToAccount';
 import { ClaimDocuments } from '../ClaimDocuments';
 import { ClaimDocument } from '../claim-documents';
@@ -15,6 +16,7 @@ import {
   InfoBox,
   getLocationIcon,
   ExpenseRows,
+  FieldNotices,
   UncountedLegsWarning,
 } from '../wizard-ui';
 
@@ -38,6 +40,7 @@ export function ReviewStep({
   /** Records the claim as final once its PDF is stored */
   onFinalize: (userId: string, pdfPath: string) => Promise<void>;
 }) {
+  const notices = useContext(FieldNotices);
   const { totals } =
     formData.itinerary.length > 0
       ? calculateAllCompTime(formData.itinerary, formData.traveler)
@@ -62,6 +65,19 @@ export function ReviewStep({
 
   return (
     <div className="space-y-6">
+      {notices.length > 0 && (
+        <InfoBox type="warning">
+          <p>These entries look unusual. Check them before you submit your claim.</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            {notices.map(({ id, step, label, text }) => (
+              <li key={id}>
+                <span className="font-medium">{label}</span> ({step} step): {text}
+              </li>
+            ))}
+          </ul>
+        </InfoBox>
+      )}
+
       {/* Traveler Summary */}
       <SectionCard
         title="Traveler Information"

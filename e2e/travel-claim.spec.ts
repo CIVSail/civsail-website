@@ -196,6 +196,34 @@ test('a guest fills in a whole claim by hand and downloads one PDF', async ({ pa
   expect(pdf.text('Text_7')).toBe('11/16 1700');
 });
 
+test('entries that look wrong get a notice, but never stop the claim', async ({ page }) => {
+  await page.getByRole('button', { name: /Enter manually/ }).click();
+  await fillTraveler(page);
+  await page.locator('#dodId').fill('2');
+  await page.locator('#phone').fill('1');
+  const dodIdNotice = page.getByText('A DoD ID has 10 digits. This one has 1.');
+  await expect(dodIdNotice).toBeVisible();
+  await expect(page.locator('#notice-phone')).toContainText('A U.S. phone number has 10 digits');
+  await expect(page.locator('#notice-email')).toBeEmpty();
+
+  await addLeg(page);
+  await page.locator('[id^="arr-"][type="date"]').fill('2026-11-15');
+  await expect(page.getByText("This isn't after you depart.")).toBeVisible();
+
+  await goTo(page, 'Review');
+  await expect(page.getByText('These entries look unusual.')).toBeVisible();
+  await expect(page.getByText(/^(DoD ID|Phone|Leg 1 arrival) \(/)).toHaveCount(3);
+  await expect(page.getByRole('button', { name: 'Finalize and Save to My Account' })).toBeEnabled();
+  await download(page);
+
+  await goTo(page, 'Trip Info');
+  await page.locator('#dodId').fill('1234567890');
+  await expect(dodIdNotice).toHaveCount(0);
+  await page.locator('#phone').fill('757-555-0123');
+  await goTo(page, 'Review');
+  await expect(page.getByText(/^(DoD ID|Phone|Leg 1 arrival) \(/)).toHaveCount(1);
+});
+
 test('a document that cannot be read can still be entered by hand and added', async ({ page }) => {
   const orders = await makeDocument('blurry-orders.pdf', 301);
   await answerUploads(page, 422, { success: false, error: 'We could not read this document.' });

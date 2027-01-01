@@ -11,7 +11,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Plane, FileText, ChevronRight } from 'lucide-react';
 import { TravelClaimForm, WizardStep } from './types';
-import { StepIndicator, SectionCard, InfoBox, WIZARD_STEPS } from './wizard-ui';
+import { FieldNotices, StepIndicator, SectionCard, InfoBox, WIZARD_STEPS } from './wizard-ui';
 import { IntakeStep } from './steps/IntakeStep';
 import { OverviewStep } from './steps/OverviewStep';
 import { ItineraryStep } from './steps/ItineraryStep';
@@ -22,6 +22,7 @@ import { createDraft, saveFinalClaim } from './claim-draft';
 import { useClaimDraft } from './use-claim-draft';
 import { useClaimUploads } from './use-claim-uploads';
 import { listClaimDocuments } from './claim-documents';
+import { getFieldNotices } from './field-notices';
 import { FormFillError, downloadClaim } from './pdf-generator';
 import { createPayClient } from '@/lib/supabase/pay-client';
 import { createClient } from '@/lib/supabase/client';
@@ -489,7 +490,7 @@ export default function TravelClaimGenerator() {
           )}
 
           <div onChange={draft.markEdited} onDrop={draft.markEdited}>
-            {renderStepContent()}
+            <FieldNotices value={getFieldNotices(formData)}>{renderStepContent()}</FieldNotices>
           </div>
 
         {/* Navigation Buttons */}

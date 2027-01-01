@@ -202,7 +202,7 @@ export function ItineraryStep({
               Trip start
             </label>
             <Input
-              id="trip-start-inline"
+              id="trip-start"
               value={formData.tripStart.details}
               onChange={(v) =>
                 setFormData((prev) => ({
@@ -218,7 +218,7 @@ export function ItineraryStep({
               Trip end
             </label>
             <Input
-              id="trip-end-inline"
+              id="trip-end"
               value={formData.tripEnd.details}
               onChange={(v) =>
                 setFormData((prev) => ({

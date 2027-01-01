@@ -224,13 +224,11 @@ export function ExpensesStep({
                     <label className="block text-sm font-medium text-gray-700 mb-1">
                       Date
                     </label>
-                    <input
+                    <Input
+                      id={`exp-date-${expense.id}`}
                       type="date"
                       value={expense.date}
-                      onChange={(e) =>
-                        updateExpense(expense.id, { date: e.target.value })
-                      }
-                      className="w-full px-4 py-2.5 rounded-lg border border-gray-200 bg-white focus:ring-2 focus:ring-violet-500 focus:border-violet-500"
+                      onChange={(v) => updateExpense(expense.id, { date: v })}
                     />
                   </div>
                   <div className="md:col-span-2">

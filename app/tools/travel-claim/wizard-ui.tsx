@@ -2,7 +2,7 @@
  * Building blocks shared by the page and the steps of the Travel Claim Generator.
  */
 
-import React, { useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   Plane,
   MapPin,
@@ -37,6 +37,7 @@ import {
   TIMEZONE_OPTIONS,
 } from './types';
 import { calculateTotalTravelTime } from './comp-time-utils';
+import type { FieldNotice } from './field-notices';
 import { isReceiptOnClaim, receiptExpenseId } from './expense-utils';
 
 // WIZARD STEPS CONFIGURATION
@@ -201,6 +202,9 @@ export function Select({
 }
 
 /** Styled text input */
+/** Entries that look wrong. Each Input shows the one with its id. */
+export const FieldNotices = createContext<FieldNotice[]>([]);
+
 export function Input({
   id,
   type = 'text',
@@ -224,21 +228,43 @@ export function Input({
   max?: string | number;
   step?: string | number;
 }) {
+  const [isTyping, setIsTyping] = useState(false);
+  // Waits for a pause, so half an entry isn't called wrong. Not for leaving the field, because
+  // a notice appearing then would move the button being clicked.
+  useEffect(() => {
+    if (!isTyping) return;
+    const pause = setTimeout(() => setIsTyping(false), 1000);
+    return () => clearTimeout(pause);
+  }, [isTyping, value]);
+  const notice = useContext(FieldNotices).find((item) => item.id === id)?.text;
+  const shownNotice = isTyping ? undefined : notice;
+
   return (
-    <input
-      id={id}
-      type={type}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      required={required}
-      min={min}
-      max={max}
-      step={step}
-      className={`w-full px-4 py-2.5 rounded-lg border border-gray-200 bg-white 
-        focus:ring-2 focus:ring-violet-500 focus:border-violet-500 
-        transition-all text-gray-900 placeholder:text-gray-400 ${className}`}
-    />
+    <>
+      <input
+        id={id}
+        type={type}
+        value={value}
+        onChange={(e) => {
+          setIsTyping(true);
+          onChange(e.target.value);
+        }}
+        placeholder={placeholder}
+        required={required}
+        min={min}
+        max={max}
+        step={step}
+        aria-describedby={`notice-${id}`}
+        className={`w-full px-4 py-2.5 rounded-lg border bg-white 
+          focus:ring-2 focus:ring-violet-500 focus:border-violet-500 
+          transition-all text-gray-900 placeholder:text-gray-400 
+          ${shownNotice ? 'border-amber-400' : 'border-gray-200'} ${className}`}
+      />
+      {/* Always here, because screen readers only announce changes inside one they know about */}
+      <p id={`notice-${id}`} role="status" className="text-xs text-amber-700">
+        {shownNotice && <span className="mt-1 block">{shownNotice}</span>}
+      </p>
+    </>
   );
 }
 
@@ -359,15 +385,7 @@ export function DateTimePicker({
         >
           {dateLabel}
         </label>
-        <input
-          id={`${id}-date`}
-          type="date"
-          value={dateValue}
-          onChange={(e) => onDateChange(e.target.value)}
-          className="w-full px-4 py-2.5 rounded-lg border border-gray-200 bg-white 
-            focus:ring-2 focus:ring-violet-500 focus:border-violet-500 
-            transition-all text-gray-900"
-        />
+        <Input id={`${id}-date`} type="date" value={dateValue} onChange={onDateChange} />
       </div>
 
       {/* Time Input */}
