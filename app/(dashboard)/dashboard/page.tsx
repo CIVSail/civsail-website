@@ -10,6 +10,7 @@ import { calculateExpiration } from '@/lib/utils/dates';
 import CredentialsTab from '@/components/dashboard/CredentialsTab';
 import WelcomeBanner from '@/components/dashboard/WelcomeBanner';
 import UrgentItems from '@/components/dashboard/UrgentItems';
+import NextSteps from '@/components/dashboard/NextSteps';
 import ReferenceNumberField from '@/components/dashboard/ReferenceNumberField';
 import NmcStatusIndicator from '@/components/dashboard/NmcStatusIndicator';
 import SeaServiceEntryModal from '@/components/dashboard/SeaServiceEntryModal';
@@ -68,7 +69,8 @@ export default function DashboardPage() {
     email: '',
     phone: '',
   });
-  const [loadingGoal, setLoadingGoal] = useState(false);
+  // Start true so the checklist doesn't briefly show finished steps as to-do
+  const [loadingGoal, setLoadingGoal] = useState(true);
 
   const router = useRouter();
   const supabase = createClient();
@@ -85,7 +87,7 @@ export default function DashboardPage() {
   const [seaServicePeriods, setSeaServicePeriods] = useState<
     SeaServicePeriod[]
   >([]);
-  const [loadingSeaService, setLoadingSeaService] = useState(false);
+  const [loadingSeaService, setLoadingSeaService] = useState(true);
 
   // Entry modal states
   const [showSeaServiceEntry, setShowSeaServiceEntry] = useState(false);
@@ -225,6 +227,21 @@ export default function DashboardPage() {
     }
 
     setLoadingSeaService(false);
+  }
+
+  /**
+   * Switch to a tab and, optionally, scroll to a section on it. Used by the
+   * "Needs attention" box and the "Finish setting up" checklist.
+   */
+  function goTo(tab: TabType, anchorId?: string) {
+    setActiveTab(tab);
+    if (!anchorId) return;
+    // Wait for the tab to render before scrolling to the section
+    setTimeout(() => {
+      document
+        .getElementById(anchorId)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 0);
   }
 
   async function handleUpdateField(field: keyof Profile, value: any) {
@@ -560,21 +577,26 @@ export default function DashboardPage() {
           {/* Expired or soon-expiring items — shown on every tab */}
           <UrgentItems
             profile={profile}
-            onReview={() => {
-              setActiveTab('info');
-              // Wait for the Personal Info tab to render, then jump to the dates
-              setTimeout(() => {
-                document
-                  .getElementById('credential-expirations')
-                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              }, 0);
-            }}
+            onReview={() => goTo('info', 'credential-expirations')}
           />
           {/* Personal Info Tab */}
           {activeTab === 'info' && (
             <div className="space-y-6">
+              {/* What to add next — hidden once everything is done */}
+              {!loadingGoal && !loadingSeaService && (
+                <NextSteps
+                  profile={profile}
+                  careerGoal={careerGoal}
+                  seaServiceCount={seaServicePeriods.length}
+                  onGo={({ tab, anchorId }) => goTo(tab, anchorId)}
+                />
+              )}
+
               {/* Contact Information */}
-              <div className="bg-white rounded-2xl shadow-lg p-6">
+              <div
+                id="contact-information"
+                className="bg-white rounded-2xl shadow-lg p-6 scroll-mt-24"
+              >
                 <div className="flex items-center justify-between mb-6">
                   <h2 className="text-2xl font-semibold">
                     Contact Information
@@ -762,11 +784,13 @@ export default function DashboardPage() {
               </div>
 
               {/* Career Goals */}
-              <CareerGoalsSection
-                careerGoal={careerGoal}
-                userId={profile.user_id}
-                onUpdate={loadCareerGoal}
-              />
+              <div id="career-goals" className="scroll-mt-24">
+                <CareerGoalsSection
+                  careerGoal={careerGoal}
+                  userId={profile.user_id}
+                  onUpdate={loadCareerGoal}
+                />
+              </div>
 
               {/* Credential Expirations */}
               <div
