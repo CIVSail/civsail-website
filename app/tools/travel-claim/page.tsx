@@ -387,12 +387,9 @@ export default function TravelClaimGenerator() {
               </div>
             )}
             <p className="text-gray-600">
-              A read-only copy of your forms is saved to your account, under Documents on your
-              dashboard. To fix a mistake, copy it into a new draft there.
-            </p>
-            <p className="mt-2 text-gray-600">
-              Your orders, itinerary and receipts aren&apos;t in that copy. Download the PDF before
-              you leave this page to keep them together.
+              A read-only copy of your PDF, with the documents you added, is saved to your account
+              under Documents on your dashboard. To fix a mistake, copy it into a new draft there and
+              add your documents again.
             </p>
             <p className="mt-2 text-gray-600">
               CIVSail doesn&apos;t send it to MSC. Submit it to MSC Travel (N842) with your receipts.

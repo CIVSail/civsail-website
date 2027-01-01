@@ -18,7 +18,7 @@ import {
   calculateTotalTravelTime,
   toTripClock,
 } from './comp-time-utils';
-import { findCopy } from './claim-documents';
+import { findCopy, getClaimFileName } from './claim-documents';
 import { calculateGtccTotal, getClaimExpenses } from './expense-utils';
 
 /** A form could not be filled in. The message is worded for the mariner. */
@@ -670,21 +670,6 @@ export async function downloadClaim(formData: TravelClaimForm, documents: File[]
   downloadPDF(pdfBytes, getClaimFileName(formData));
 }
 
-/** LastName_OrderNumber_Date.pdf. Leaves out the order number when there isn't one. */
-export function getClaimFileName(formData: TravelClaimForm): string {
-  const { traveler, travelOrdersIssued, authorizationNumber } = formData;
-  const parts = [
-    traveler.lastName.trim() || 'Traveler',
-    travelOrdersIssued ? authorizationNumber.trim() : '',
-    getDateString(),
-  ];
-  return `${parts
-    .filter(Boolean)
-    // Windows and Mac don't allow some of these characters in a file name
-    .map((part) => part.replace(/[\\/:*?"<>|\s]+/g, '-'))
-    .join('_')}.pdf`;
-}
-
 export async function generateTravelClaimPackage(
   formData: TravelClaimForm,
   documents: File[] = []
@@ -772,14 +757,4 @@ function downloadPDF(pdfBytes: Uint8Array, filename: string): void {
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
-}
-
-/**
- * Get current date as YYYYMMDD string
- */
-function getDateString(): string {
-  const now = new Date();
-  return `${now.getFullYear()}${(now.getMonth() + 1)
-    .toString()
-    .padStart(2, '0')}${now.getDate().toString().padStart(2, '0')}`;
 }

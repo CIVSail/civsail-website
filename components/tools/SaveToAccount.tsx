@@ -14,6 +14,8 @@ interface SaveToAccountProps {
   confirmMessage?: string;
   /** Runs once the PDF is stored. If it fails, the PDF is removed again. */
   onUploaded?: (userId: string, path: string) => Promise<void>;
+  /** What to tell the user about an error, when trying again won't fix it */
+  getErrorMessage?: (error: unknown) => string | undefined;
 }
 
 export default function SaveToAccount({
@@ -24,6 +26,7 @@ export default function SaveToAccount({
   disabled = false,
   confirmMessage,
   onUploaded,
+  getErrorMessage,
 }: SaveToAccountProps) {
   const [user, setUser] = useState<{
     id: string;
@@ -96,8 +99,9 @@ export default function SaveToAccount({
       }
       setSaved(true);
     } catch (err) {
-      console.error('Failed to save form:', err);
-      alert('Failed to save. Please try again.');
+      // The message can include a file name, which can be personal, so log the cause if there is one
+      console.error('Failed to save form:', (err instanceof Error && err.cause) || err);
+      alert(getErrorMessage?.(err) ?? 'Failed to save. Please try again.');
     } finally {
       setSaving(false);
     }

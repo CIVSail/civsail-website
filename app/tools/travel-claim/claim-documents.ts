@@ -1,5 +1,6 @@
-/** Which documents go in the claim's PDF, and in what order. */
+/** Which documents go in the claim's PDF, in what order, and what the PDF is called. */
 
+import { format } from 'date-fns';
 import { TravelClaimForm } from './types';
 
 /**
@@ -18,6 +19,21 @@ export interface ClaimDocument {
   /** Set when this was uploaded before, even if the file is gone now */
   uploadedName?: string;
   file?: File;
+}
+
+/** LastName_OrderNumber_Date.pdf. Leaves out the order number when there isn't one. */
+export function getClaimFileName(formData: TravelClaimForm, madeOn = new Date()): string {
+  const { traveler, travelOrdersIssued, authorizationNumber } = formData;
+  const parts = [
+    traveler.lastName.trim() || 'Traveler',
+    travelOrdersIssued ? authorizationNumber.trim() : '',
+    format(madeOn, 'yyyyMMdd'),
+  ];
+  return `${parts
+    .filter(Boolean)
+    // Windows and Mac don't allow some of these characters in a file name
+    .map((part) => part.replace(/[\\/:*?"<>|\s]+/g, '-'))
+    .join('_')}.pdf`;
 }
 
 /** Finds a file with exactly the same contents, whatever it's called */

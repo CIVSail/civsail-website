@@ -4,7 +4,7 @@ import { useContext } from 'react';
 import SaveToAccount from '@/components/tools/SaveToAccount';
 import { ClaimDocuments } from '../ClaimDocuments';
 import { ClaimDocument } from '../claim-documents';
-import { generateTravelClaimPackage } from '../pdf-generator';
+import { FormFillError, generateTravelClaimPackage } from '../pdf-generator';
 import type { useClaimUploads } from '../use-claim-uploads';
 import { Plane, MapPin, Clock, FileText, User, DollarSign, Edit3, ArrowRight } from 'lucide-react';
 import { parseISO } from 'date-fns';
@@ -19,6 +19,9 @@ import {
   FieldNotices,
   UncountedLegsWarning,
 } from '../wizard-ui';
+
+/** Supabase's free plan refuses bigger files */
+const MAX_SAVED_PDF_BYTES = 50 * 1024 * 1024;
 
 export function ReviewStep({
   formData,
@@ -62,6 +65,24 @@ export function ReviewStep({
       !formData.transportationExplanation?.trim() &&
       'the transportation that was authorized (Trip Info step)',
   ].filter(Boolean);
+
+  // They can finalize without these, but can't add them afterward
+  const missingDocuments = documents
+    .filter(({ file }) => !file)
+    .map(({ label, uploadedName }) => uploadedName ?? `your ${label.toLowerCase()}`);
+
+  const makeSavedPdf = async () => {
+    const pdf = await generateTravelClaimPackage(
+      formData,
+      documents.flatMap(({ file }) => file ?? [])
+    );
+    if (pdf.length > MAX_SAVED_PDF_BYTES) {
+      throw new FormFillError(
+        'Your PDF is over 50 MB, so it can\'t be saved to your account. Use smaller documents, or download the PDF instead.'
+      );
+    }
+    return pdf;
+  };
 
   return (
     <div className="space-y-6">
@@ -282,10 +303,15 @@ export function ReviewStep({
           <SaveToAccount
             storageFolder="travel_claim"
             formLabel="Travel Claim"
-            generatePdf={() => generateTravelClaimPackage(formData)}
+            generatePdf={makeSavedPdf}
+            getErrorMessage={(e) => (e instanceof FormFillError ? e.message : undefined)}
             buttonText="Finalize and Save to My Account"
             disabled={missing.length > 0}
-            confirmMessage="Finalize this claim? You won't be able to change it afterward."
+            confirmMessage={`${
+              missingDocuments.length > 0
+                ? `Your PDF doesn't have ${new Intl.ListFormat('en', { type: 'disjunction' }).format(missingDocuments)}. `
+                : ''
+            }Finalize this claim? You won't be able to change it afterward.`}
             onUploaded={onFinalize}
           />
         </div>
@@ -293,7 +319,7 @@ export function ReviewStep({
         <InfoBox type={missing.length > 0 ? 'warning' : 'info'}>
           {missing.length > 0
             ? `Before you can finalize, add ${missing.join(' and ')}.`
-            : "Finalizing saves a read-only copy of your forms to your account, without your documents. You can't change it afterward, but you can copy it into a new draft."}
+            : "Finalizing saves a read-only copy of this PDF to your account, with your documents in it. You can't change it afterward, but you can copy it into a new draft."}
         </InfoBox>
 
         <p className="text-sm text-gray-500 text-center">
