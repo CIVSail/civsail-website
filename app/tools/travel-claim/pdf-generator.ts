@@ -18,6 +18,7 @@ import {
   calculateTotalTravelTime,
   toTripClock,
 } from './comp-time-utils';
+import { findCopy } from './claim-documents';
 import { calculateGtccTotal, getClaimExpenses } from './expense-utils';
 
 /** A form could not be filled in. The message is worded for the mariner. */
@@ -701,7 +702,9 @@ export async function generateTravelClaimPackage(
     });
   }
 
-  for (const file of documents) {
+  for (const [index, file] of documents.entries()) {
+    // A ticket can be both the itinerary and a receipt, and only needs to be in the PDF once
+    if (await findCopy(file, documents.slice(0, index))) continue;
     try {
       await appendDocument(packageDoc, file);
     } catch (e) {

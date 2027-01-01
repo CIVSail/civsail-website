@@ -40,7 +40,7 @@ function FileButton({
 /** Lists the files that go in the claim's PDF after the forms, and lets missing ones be added */
 export function ClaimDocuments({
   documents,
-  uploads: { attachFile, attachExtraFiles, detachFile },
+  uploads: { attachFiles, attachExtraFiles, detachFile },
 }: {
   documents: ClaimDocument[];
   uploads: ReturnType<typeof useClaimUploads>;
@@ -62,9 +62,9 @@ export function ClaimDocuments({
       icon={<Files className="w-5 h-5 text-violet-600" />}
     >
       <p className="text-sm text-gray-600">
-        These go in your PDF after the forms, in this order. Adding a file here doesn&apos;t upload
-        it. Files aren&apos;t saved with your draft, so add them again if you leave or reload this
-        page.
+        These go in your PDF after the forms, in this order. If the same file is listed twice, it
+        only goes in once. Adding a file here doesn&apos;t upload it. Files aren&apos;t saved with
+        your draft, so add them again if you leave or reload this page.
       </p>
       {documents.some(({ uploadedName, file }) => uploadedName && !file) && (
         <div className="mt-4">
@@ -95,7 +95,7 @@ export function ClaimDocuments({
                 <FileButton
                   text="Choose file"
                   label={`Choose file for ${label.toLowerCase()}${name ? ` ${name}` : ''}`}
-                  onFiles={([chosen]) => chosen && add(attachFile(slot, chosen))}
+                  onFiles={([chosen]) => chosen && add(attachFiles({ [slot]: chosen }))}
                 />
               )}
             </li>

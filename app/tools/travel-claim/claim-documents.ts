@@ -8,6 +8,7 @@ import { TravelClaimForm } from './types';
  */
 export type ClaimFiles = Record<string, File>;
 
+export const RECEIPT_PREFIX = 'receipt-';
 export const EXTRA_FILE_PREFIX = 'extra-';
 
 export interface ClaimDocument {
@@ -17,6 +18,16 @@ export interface ClaimDocument {
   /** Set when this was uploaded before, even if the file is gone now */
   uploadedName?: string;
   file?: File;
+}
+
+/** Finds a file with exactly the same contents, whatever it's called */
+export async function findCopy(file: File, others: File[]): Promise<File | undefined> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  for (const other of others.filter(({ size }) => size === file.size)) {
+    const otherBytes = new Uint8Array(await other.arrayBuffer());
+    if (bytes.every((byte, i) => byte === otherBytes[i])) return other;
+  }
+  return undefined;
 }
 
 /** In the order they go in the PDF. Ones without a file are missing. */

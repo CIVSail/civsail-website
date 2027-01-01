@@ -212,6 +212,65 @@ test('a document that cannot be read can still be entered by hand and added', as
   expect((await openPdf(await download(page))).widths).toEqual([...FORM_PAGES, 301]);
 });
 
+test('an exact copy of a receipt is refused, and is never read twice', async ({ page }) => {
+  let timesRead = 0;
+  await page.route('**/api/ocr/process-travel-receipt', async (route) => {
+    timesRead += 1;
+    const reading = timesRead;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.fulfill({
+      json: {
+        success: true,
+        fields: {
+          vendor: `Shop ${reading}`,
+          total: reading,
+          currency: 'USD',
+          date: '2026-11-16',
+          stayStart: null,
+          stayEnd: null,
+          category: 'other',
+          isHardToRead: false,
+        },
+      },
+    });
+  });
+  await signInToUpload(page);
+  for (const step of ['Trip Info', 'Itinerary', 'Expenses']) await goTo(page, step);
+
+  const addReceipts = page.getByLabel('Add receipts');
+  const taxi = await makeDocument('taxi.pdf', 301);
+  const photo = { name: 'photo.png', mimeType: 'image/png', buffer: await page.screenshot() };
+
+  // Chosen together, under another name
+  await addReceipts.setInputFiles([taxi, photo, { ...taxi, name: 'taxi-copy.pdf' }]);
+  // Then again while the first ones are still being read
+  await expect.poll(() => timesRead).toBe(2);
+  await addReceipts.setInputFiles({ ...photo, name: 'photo-copy.png' });
+  await expect(
+    page.getByText('photo-copy.png: This file is already added as photo.png.')
+  ).toBeVisible();
+  await expect(page.getByText('Shop 2')).toBeVisible();
+  // Then again afterward
+  await addReceipts.setInputFiles({ ...taxi, name: 'taxi-copy.pdf' });
+  await expect(page.getByText('taxi-copy.pdf: This file is already added as taxi.pdf.')).toBeVisible();
+  expect(timesRead).toBe(2);
+
+  // A removed receipt can be added again
+  await page.getByRole('button', { name: 'Remove taxi.pdf' }).click();
+  await addReceipts.setInputFiles(taxi);
+  await expect(page.getByText('Shop 3')).toBeVisible();
+
+  // The Review step refuses copies too
+  await goTo(page, 'Review');
+  await page.getByLabel('Add files').setInputFiles({ ...taxi, name: 'taxi-copy.pdf' });
+  await expect(page.getByText('taxi-copy.pdf: This file is already added as taxi.pdf.')).toBeVisible();
+
+  // The same file can still be a receipt and the itinerary, but it goes in the PDF once
+  await page.getByLabel('Choose file for itinerary').setInputFiles(taxi);
+  await expect(page.getByLabel('Choose file for itinerary')).toHaveCount(0);
+  expect((await openPdf(await download(page))).widths.filter((width) => width === 301)).toHaveLength(1);
+});
+
 test('a resumed draft keeps the answers and asks for the files again', async ({ page, account }) => {
   const orders = await makeDocument('orders.pdf', 301);
   await answerUploads(page, 200, { success: true, fields: ORDERS });

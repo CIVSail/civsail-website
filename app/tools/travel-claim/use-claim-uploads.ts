@@ -1,5 +1,11 @@
-import { useState } from 'react';
-import { ClaimFiles, EXTRA_FILE_PREFIX } from './claim-documents';
+import { useRef, useState } from 'react';
+import {
+  ClaimFiles,
+  EXTRA_FILE_PREFIX,
+  findCopy,
+  listClaimDocuments,
+  RECEIPT_PREFIX,
+} from './claim-documents';
 import {
   applyOrders,
   DocumentFields,
@@ -69,6 +75,12 @@ async function readDocument<K extends DocumentKind>(
   return payload.fields;
 }
 
+/** Gives each new file its own key */
+const toClaimFiles = (prefix: string, files: File[]): ClaimFiles => {
+  const now = Date.now();
+  return Object.fromEntries(files.map((file, index) => [`${prefix}${now}-${index}`, file]));
+};
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : UNREADABLE);
 
 /**
@@ -95,6 +107,8 @@ export function useClaimUploads({
     receipts: null,
   } as Record<'orders' | 'itinerary' | 'receipts', string | null>);
   const [files, setFiles] = useState<ClaimFiles>({});
+  // Receipts still being read, so choosing one again while waiting is caught
+  const receiptsBeingRead = useRef<ClaimFiles>({});
   const isBusy = Object.values(uploadStatus).some(
     (status) => status === 'extracting'
   );
@@ -146,18 +160,51 @@ export function useClaimUploads({
     }
   };
 
-  /** Adds a file to the claim's PDF without reading it, so it never leaves the browser */
-  const attachFile = async (slot: string, file: File) => {
-    const prepared = await prepareFile(file);
-    setFiles((prev) => ({ ...prev, [slot]: prepared }));
+  /**
+   * Gets files ready, and leaves out exact copies of ones already added.
+   *
+   * A receipt can still match the orders or itinerary, because a ticket can be both and is read
+   * differently for each.
+   */
+  const prepareFiles = async (chosen: ClaimFiles) => {
+    const added: ClaimFiles = { ...receiptsBeingRead.current };
+    // Skips files whose receipt was removed
+    for (const { slot, file } of listClaimDocuments(formData, files)) if (file) added[slot] = file;
+
+    const ready: ClaimFiles = {};
+    const problems: string[] = [];
+    // One at a time, so copies chosen together are caught too
+    for (const [slot, file] of Object.entries(chosen)) {
+      try {
+        const prepared = await prepareFile(file);
+        const copy = await findCopy(
+          prepared,
+          Object.entries({ ...added, ...ready })
+            .filter(
+              ([other]) =>
+                slot.startsWith(EXTRA_FILE_PREFIX) ||
+                (slot.startsWith(RECEIPT_PREFIX) && other.startsWith(RECEIPT_PREFIX))
+            )
+            .map(([, otherFile]) => otherFile)
+        );
+        if (copy) throw new Error(`This file is already added as ${copy.name}.`);
+        ready[slot] = prepared;
+      } catch (err) {
+        problems.push(`${file.name}: ${messageOf(err)}`);
+      }
+    }
+    return { ready, problems };
   };
 
-  const attachExtraFiles = (extraFiles: File[]) => {
-    const now = Date.now();
-    return Promise.all(
-      extraFiles.map((file, index) => attachFile(`${EXTRA_FILE_PREFIX}${now}-${index}`, file))
-    );
+  /** Adds files to the claim's PDF without reading them, so they never leave the browser */
+  const attachFiles = async (chosen: ClaimFiles) => {
+    const { ready, problems } = await prepareFiles(chosen);
+    setFiles((prev) => ({ ...prev, ...ready }));
+    if (problems.length > 0) throw new Error(problems.join(' '));
   };
+
+  const attachExtraFiles = (extraFiles: File[]) =>
+    attachFiles(toClaimFiles(EXTRA_FILE_PREFIX, extraFiles));
 
   const detachFile = (slot: string) => {
     setFiles((prev) => {
@@ -197,43 +244,34 @@ export function useClaimUploads({
   const handleReceiptFilesUpload = async (receiptFiles: File[]) => {
     if (receiptFiles.length === 0) return;
     updateUploadStatus('receipts', 'extracting', null);
+    const { ready, problems } = await prepareFiles(toClaimFiles(RECEIPT_PREFIX, receiptFiles));
+    Object.assign(receiptsBeingRead.current, ready);
+    const uploads = Object.entries(ready);
     const results = await Promise.allSettled(
-      receiptFiles.map(async (file) => {
-        const upload = await prepareFile(file);
-        return { upload, fields: await readDocument('receipt', upload) };
-      })
+      uploads.map(([, upload]) => readDocument('receipt', upload))
     );
 
-    const now = Date.now();
-    const receiptId = (index: number) => `receipt-${now}-${index}`;
-    setFiles((prev) => {
-      const next = { ...prev };
-      results.forEach((result, index) => {
-        if (result.status === 'fulfilled') next[receiptId(index)] = result.value.upload;
-      });
-      return next;
-    });
+    uploads.forEach(([id]) => delete receiptsBeingRead.current[id]);
+    setFiles((prev) => ({
+      ...prev,
+      ...Object.fromEntries(uploads.filter((_, index) => results[index].status === 'fulfilled')),
+    }));
     setFormData((prev) => {
       const receipts: ReceiptItem[] = [...(prev.receipts ?? [])];
       results.forEach((result, index) => {
         if (result.status === 'rejected') return;
-        receipts.push(
-          toReceiptItem(
-            result.value.fields,
-            receiptId(index),
-            receiptFiles[index].name,
-            receipts,
-            prev.itinerary
-          )
-        );
+        const [id, upload] = uploads[index];
+        receipts.push(toReceiptItem(result.value, id, upload.name, receipts, prev.itinerary));
       });
       return { ...prev, receipts };
     });
 
     // The receipts that worked are kept, so name the ones that didn't
-    const problems = results.flatMap((result, index) =>
-      result.status === 'rejected' ? [`${receiptFiles[index].name}: ${messageOf(result.reason)}`] : []
-    );
+    results.forEach((result, index) => {
+      if (result.status === 'rejected') {
+        problems.push(`${uploads[index][1].name}: ${messageOf(result.reason)}`);
+      }
+    });
     if (problems.length > 0) updateUploadStatus('receipts', 'error', problems.join(' '));
     else updateUploadStatus('receipts', 'ready');
   };
@@ -243,7 +281,7 @@ export function useClaimUploads({
     uploadErrors,
     isBusy,
     files,
-    attachFile,
+    attachFiles,
     attachExtraFiles,
     detachFile,
     updateUploadStatus,

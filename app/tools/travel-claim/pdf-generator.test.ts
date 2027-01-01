@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { PDFDocument, PDFName, PDFSignature } from 'pdf-lib';
-import { listClaimDocuments } from './claim-documents';
+import { findCopy, listClaimDocuments } from './claim-documents';
 import {
   FormFillError,
   generateCompTimePDF,
@@ -211,6 +211,25 @@ test('one PDF: forms first, then documents in order, and the forms still work', 
   const signatureBoxes = pdf.getForm().getFields().filter((field) => field instanceof PDFSignature);
   // Three on the voucher, and the approving official's on the comp time form
   assert.equal(signatureBoxes.length, 4);
+});
+
+test('one PDF: a file used for two documents only goes in once', async () => {
+  const ticket = await makePdf('ticket.pdf', 301);
+  const sameTicket = new File([ticket], 'receipt.pdf', { type: ticket.type });
+  const { pdf } = await openForm(
+    await generateTravelClaimPackage(claim(), [ticket, photo, sameTicket])
+  );
+  assert.deepEqual(
+    pdf.getPages().map((page) => page.getWidth()),
+    [612, 612, 792, 792, 301, 792]
+  );
+});
+
+test('copies are found by what is in the file, not its name', async () => {
+  const original = new File(['12345'], 'a.pdf');
+  const sameSize = new File(['12346'], 'b.pdf');
+  assert.equal(await findCopy(new File(['12345'], 'b.pdf'), [sameSize, original]), original);
+  assert.equal(await findCopy(new File(['12347'], 'a.pdf'), [sameSize, original]), undefined);
 });
 
 test('one PDF: answers typed into a fillable document are kept as plain text', async () => {
