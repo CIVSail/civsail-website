@@ -208,8 +208,8 @@ test('one PDF: forms first, then documents in order, and the forms still work', 
   assert.equal(text('#subform[3].TextField2[0]'), 'Sample, Jordan A');
   assert.equal(text('Full_Name_1'), 'Sample, Jordan A');
   const signatureBoxes = pdf.getForm().getFields().filter((field) => field instanceof PDFSignature);
-  // Three on the voucher, and the approving official's on the comp time form
-  assert.equal(signatureBoxes.length, 4);
+  // Three on the voucher, then the mariner's and the approving official's on the comp time form
+  assert.equal(signatureBoxes.length, 5);
 });
 
 test('one PDF: a file used for two documents only goes in once', async () => {
