@@ -1,4 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import {
+  ClaimFiles,
+  EXTRA_FILE_PREFIX,
+  findCopy,
+  listClaimDocuments,
+  RECEIPT_PREFIX,
+} from './claim-documents';
 import {
   applyOrders,
   DocumentFields,
@@ -14,7 +21,7 @@ import type { ClaimStepProps } from './wizard-ui';
 const UNREADABLE = 'We could not read this document. Try a clearer scan, or enter the details manually.';
 
 /** Phone photos are often over the size limit or HEIC. A JPEG copy fixes both, and drops the GPS location. */
-async function shrinkPhoto(file: File): Promise<Blob> {
+async function shrinkPhoto(file: File): Promise<File> {
   const photo = await createImageBitmap(file).catch(() => {
     throw new Error('This photo could not be opened. Save it as a JPG or PNG, or enter the details manually.');
   });
@@ -30,15 +37,24 @@ async function shrinkPhoto(file: File): Promise<Blob> {
   context.drawImage(photo, 0, 0, canvas.width, canvas.height);
   return new Promise((resolve, reject) =>
     canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error(UNREADABLE))),
+      (blob) =>
+        blob
+          ? resolve(new File([blob], file.name, { type: 'image/jpeg' }))
+          : reject(new Error(UNREADABLE)),
       'image/jpeg',
       0.85
     )
   );
 }
 
-async function readDocument<K extends DocumentKind>(kind: K, file: File): Promise<DocumentFields<K>> {
-  const upload = file.type.startsWith('image/') ? await shrinkPhoto(file) : file;
+// Windows gives HEIC photos no type, so anything that isn't a PDF is opened as a photo
+const prepareFile = async (file: File) =>
+  file.type === 'application/pdf' ? file : shrinkPhoto(file);
+
+async function readDocument<K extends DocumentKind>(
+  kind: K,
+  upload: File
+): Promise<DocumentFields<K>> {
   if (upload.size > MAX_UPLOAD_BYTES) {
     throw new Error('This file is over 4 MB. Try a smaller scan, or enter the details manually.');
   }
@@ -58,6 +74,12 @@ async function readDocument<K extends DocumentKind>(kind: K, file: File): Promis
   if (!payload?.success) throw new Error(payload?.error ?? UNREADABLE);
   return payload.fields;
 }
+
+/** Gives each new file its own key */
+const toClaimFiles = (prefix: string, files: File[]): ClaimFiles => {
+  const now = Date.now();
+  return Object.fromEntries(files.map((file, index) => [`${prefix}${now}-${index}`, file]));
+};
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : UNREADABLE);
 
@@ -84,6 +106,9 @@ export function useClaimUploads({
     itinerary: null,
     receipts: null,
   } as Record<'orders' | 'itinerary' | 'receipts', string | null>);
+  const [files, setFiles] = useState<ClaimFiles>({});
+  // Receipts still being read, so choosing one again while waiting is caught
+  const receiptsBeingRead = useRef<ClaimFiles>({});
   const isBusy = Object.values(uploadStatus).some(
     (status) => status === 'extracting'
   );
@@ -103,7 +128,9 @@ export function useClaimUploads({
     if (!file) return;
     updateUploadStatus('orders', 'extracting', null);
     try {
-      const orders = await readDocument('orders', file);
+      const upload = await prepareFile(file);
+      const orders = await readDocument('orders', upload);
+      setFiles((prev) => ({ ...prev, orders: upload }));
       setFormData((prev) => ({ ...applyOrders(prev, orders), ordersFileName: file.name }));
 
       const route = [
@@ -123,7 +150,9 @@ export function useClaimUploads({
     if (!file) return;
     updateUploadStatus('itinerary', 'extracting', null);
     try {
-      const itinerary = toItineraryLegs(await readDocument('itinerary', file));
+      const upload = await prepareFile(file);
+      const itinerary = toItineraryLegs(await readDocument('itinerary', upload));
+      setFiles((prev) => ({ ...prev, itinerary: upload }));
       setFormData((prev) => ({ ...prev, itinerary, itineraryFileName: file.name }));
       updateUploadStatus('itinerary', 'ready');
     } catch (err) {
@@ -131,7 +160,62 @@ export function useClaimUploads({
     }
   };
 
+  /**
+   * Gets files ready, and leaves out exact copies of ones already added.
+   *
+   * A receipt can still match the orders or itinerary, because a ticket can be both and is read
+   * differently for each.
+   */
+  const prepareFiles = async (chosen: ClaimFiles) => {
+    const added: ClaimFiles = { ...receiptsBeingRead.current };
+    // Skips files whose receipt was removed
+    for (const { slot, file } of listClaimDocuments(formData, files)) if (file) added[slot] = file;
+
+    const ready: ClaimFiles = {};
+    const problems: string[] = [];
+    // One at a time, so copies chosen together are caught too
+    for (const [slot, file] of Object.entries(chosen)) {
+      try {
+        const prepared = await prepareFile(file);
+        const copy = await findCopy(
+          prepared,
+          Object.entries({ ...added, ...ready })
+            .filter(
+              ([other]) =>
+                slot.startsWith(EXTRA_FILE_PREFIX) ||
+                (slot.startsWith(RECEIPT_PREFIX) && other.startsWith(RECEIPT_PREFIX))
+            )
+            .map(([, otherFile]) => otherFile)
+        );
+        if (copy) throw new Error(`This file is already added as ${copy.name}.`);
+        ready[slot] = prepared;
+      } catch (err) {
+        problems.push(`${file.name}: ${messageOf(err)}`);
+      }
+    }
+    return { ready, problems };
+  };
+
+  /** Adds files to the claim's PDF without reading them, so they never leave the browser */
+  const attachFiles = async (chosen: ClaimFiles) => {
+    const { ready, problems } = await prepareFiles(chosen);
+    setFiles((prev) => ({ ...prev, ...ready }));
+    if (problems.length > 0) throw new Error(problems.join(' '));
+  };
+
+  const attachExtraFiles = (extraFiles: File[]) =>
+    attachFiles(toClaimFiles(EXTRA_FILE_PREFIX, extraFiles));
+
+  const detachFile = (slot: string) => {
+    setFiles((prev) => {
+      const next = { ...prev };
+      delete next[slot];
+      return next;
+    });
+  };
+
   const removeOrders = () => {
+    detachFile('orders');
     setFormData((prev) => ({ ...prev, ordersFileName: undefined }));
     updateUploadStatus(
       'orders',
@@ -148,6 +232,7 @@ export function useClaimUploads({
     ) {
       return;
     }
+    detachFile('itinerary');
     setFormData((prev) => ({
       ...prev,
       itinerary: prev.itinerary.filter((leg) => !isFromFile(leg)),
@@ -156,33 +241,37 @@ export function useClaimUploads({
     updateUploadStatus('itinerary', 'idle', null);
   };
 
-  const handleReceiptFilesUpload = async (files: File[]) => {
-    if (files.length === 0) return;
+  const handleReceiptFilesUpload = async (receiptFiles: File[]) => {
+    if (receiptFiles.length === 0) return;
     updateUploadStatus('receipts', 'extracting', null);
-    const results = await Promise.allSettled(files.map((file) => readDocument('receipt', file)));
+    const { ready, problems } = await prepareFiles(toClaimFiles(RECEIPT_PREFIX, receiptFiles));
+    Object.assign(receiptsBeingRead.current, ready);
+    const uploads = Object.entries(ready);
+    const results = await Promise.allSettled(
+      uploads.map(([, upload]) => readDocument('receipt', upload))
+    );
 
-    const now = Date.now();
+    uploads.forEach(([id]) => delete receiptsBeingRead.current[id]);
+    setFiles((prev) => ({
+      ...prev,
+      ...Object.fromEntries(uploads.filter((_, index) => results[index].status === 'fulfilled')),
+    }));
     setFormData((prev) => {
       const receipts: ReceiptItem[] = [...(prev.receipts ?? [])];
       results.forEach((result, index) => {
         if (result.status === 'rejected') return;
-        receipts.push(
-          toReceiptItem(
-            result.value,
-            `receipt-${now}-${index}`,
-            files[index].name,
-            receipts,
-            prev.itinerary
-          )
-        );
+        const [id, upload] = uploads[index];
+        receipts.push(toReceiptItem(result.value, id, upload.name, receipts, prev.itinerary));
       });
       return { ...prev, receipts };
     });
 
     // The receipts that worked are kept, so name the ones that didn't
-    const problems = results.flatMap((result, index) =>
-      result.status === 'rejected' ? [`${files[index].name}: ${messageOf(result.reason)}`] : []
-    );
+    results.forEach((result, index) => {
+      if (result.status === 'rejected') {
+        problems.push(`${uploads[index][1].name}: ${messageOf(result.reason)}`);
+      }
+    });
     if (problems.length > 0) updateUploadStatus('receipts', 'error', problems.join(' '));
     else updateUploadStatus('receipts', 'ready');
   };
@@ -191,6 +280,10 @@ export function useClaimUploads({
     uploadStatus,
     uploadErrors,
     isBusy,
+    files,
+    attachFiles,
+    attachExtraFiles,
+    detachFile,
     updateUploadStatus,
     handleOrdersUpload,
     handleItineraryUpload,

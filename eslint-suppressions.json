@@ -1,0 +1,264 @@
+{
+  "app/(auth)/login/page.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "app/(auth)/reset-password/reset-password-client.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "app/(dashboard)/dashboard/page.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 10
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    },
+    "react/no-unescaped-entities": {
+      "count": 1
+    }
+  },
+  "app/(dashboard)/onboarding/page.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "app/api/cron/check-expirations/route.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "app/api/dvids-news/route.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "app/guides/careers-and-sectors/components/SectorsSection.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 2
+    }
+  },
+  "app/guides/credentials-training-renewal/page.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 1
+    }
+  },
+  "app/maritime-101/credentials/page.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 10
+    }
+  },
+  "app/maritime-101/training-and-entry/academy/page.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 1
+    }
+  },
+  "app/maritime-101/training-and-entry/hawsepipe/page.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 1
+    }
+  },
+  "app/maritime-101/training-and-entry/page.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 3
+    }
+  },
+  "app/not-found.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 1
+    }
+  },
+  "app/ports/far-east/guam/page.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    },
+    "react/no-unescaped-entities": {
+      "count": 13
+    }
+  },
+  "app/ports/far-east/japan/sasebo/page.tsx": {
+    "react-hooks/immutability": {
+      "count": 4
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    },
+    "react/no-unescaped-entities": {
+      "count": 18
+    }
+  },
+  "app/ports/united-states/page.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 1
+    }
+  },
+  "app/ships/msc/page.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 1
+    }
+  },
+  "app/ships/msc/t-ake/page.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 22
+    }
+  },
+  "app/ships/msc/t-ao/page.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 19
+    }
+  },
+  "app/ships/msc/t-aoe/page.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 28
+    }
+  },
+  "app/tools/pay-comparison/page.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 2
+    }
+  },
+  "app/tools/ship-pay-calculator/page.tsx": {
+    "prefer-const": {
+      "count": 2
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "app/tools/travel-claim/steps/ItineraryStep.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "components/MobileNav.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "components/ShipPopup.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    },
+    "react/no-unescaped-entities": {
+      "count": 2
+    }
+  },
+  "components/career-navigator/CareerPathView.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    }
+  },
+  "components/career-navigator/StepDetailModal.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "components/dashboard/CredentialsTab.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    }
+  },
+  "components/dashboard/PDFRejectionModal.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 3
+    }
+  },
+  "components/dashboard/SeaServiceEntryModal.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "components/onboarding/ScreenB.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 2
+    }
+  },
+  "components/ports/PortsGlobe.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    },
+    "react-hooks/immutability": {
+      "count": 2
+    },
+    "react-hooks/preserve-manual-memoization": {
+      "count": 1
+    }
+  },
+  "components/ports/PortsGlobeError.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 2
+    }
+  },
+  "components/ports/PortsGlobeLoading.tsx": {
+    "react-hooks/purity": {
+      "count": 3
+    }
+  },
+  "components/ports/PortsGlobeSection.tsx": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
+  "components/ports/PortsList.tsx": {
+    "react-hooks/static-components": {
+      "count": 4
+    }
+  },
+  "components/ports/PortsSearch.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    },
+    "react-hooks/preserve-manual-memoization": {
+      "count": 1
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    },
+    "react/no-unescaped-entities": {
+      "count": 2
+    }
+  },
+  "components/ports/RegionLandingPage.tsx": {
+    "react/no-unescaped-entities": {
+      "count": 2
+    }
+  },
+  "lib/career-navigator/sea-service-calculator.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "lib/ocr/pdf-text-extractor.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "lib/supabase/middleware.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "lib/supabase/server.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
+  "tailwind.config.js": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 2
+    }
+  },
+  "types/career-navigator.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  }
+}

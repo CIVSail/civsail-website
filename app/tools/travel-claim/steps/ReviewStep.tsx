@@ -1,7 +1,11 @@
 /** Step 6: check everything, then download or save */
 
+import { useContext } from 'react';
 import SaveToAccount from '@/components/tools/SaveToAccount';
+import { ClaimDocuments } from '../ClaimDocuments';
+import { ClaimDocument } from '../claim-documents';
 import { generateTravelClaimPackage } from '../pdf-generator';
+import type { useClaimUploads } from '../use-claim-uploads';
 import { Plane, MapPin, Clock, FileText, User, DollarSign, Edit3, ArrowRight } from 'lucide-react';
 import { parseISO } from 'date-fns';
 import { TravelClaimForm, TRANSPORT_OPTIONS, STOP_REASON_OPTIONS, getLocationLabel } from '../types';
@@ -12,11 +16,14 @@ import {
   InfoBox,
   getLocationIcon,
   ExpenseRows,
+  FieldNotices,
   UncountedLegsWarning,
 } from '../wizard-ui';
 
 export function ReviewStep({
   formData,
+  documents,
+  uploads,
   onEditLeg,
   onDownload,
   isGenerating,
@@ -24,6 +31,8 @@ export function ReviewStep({
   onFinalize,
 }: {
   formData: TravelClaimForm;
+  documents: ClaimDocument[];
+  uploads: ReturnType<typeof useClaimUploads>;
   onEditLeg: (legId: string) => void;
   onDownload: () => void;
   isGenerating: boolean;
@@ -31,6 +40,7 @@ export function ReviewStep({
   /** Records the claim as final once its PDF is stored */
   onFinalize: (userId: string, pdfPath: string) => Promise<void>;
 }) {
+  const notices = useContext(FieldNotices);
   const { totals } =
     formData.itinerary.length > 0
       ? calculateAllCompTime(formData.itinerary, formData.traveler)
@@ -55,6 +65,19 @@ export function ReviewStep({
 
   return (
     <div className="space-y-6">
+      {notices.length > 0 && (
+        <InfoBox type="warning">
+          <p>These entries look unusual. Check them before you submit your claim.</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            {notices.map(({ id, step, label, text }) => (
+              <li key={id}>
+                <span className="font-medium">{label}</span> ({step} step): {text}
+              </li>
+            ))}
+          </ul>
+        </InfoBox>
+      )}
+
       {/* Traveler Summary */}
       <SectionCard
         title="Traveler Information"
@@ -232,6 +255,8 @@ export function ReviewStep({
         </div>
       </SectionCard>
 
+      <ClaimDocuments documents={documents} uploads={uploads} />
+
       {/* Action Buttons */}
       <div className="flex flex-col items-center gap-4 pt-4">
         {error && <InfoBox type="warning">{error}</InfoBox>}
@@ -245,12 +270,12 @@ export function ReviewStep({
             {isGenerating ? (
               <>
                 <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                Generating PDFs...
+                Making your PDF...
               </>
             ) : (
               <>
                 <FileText className="w-5 h-5" />
-                Download Forms
+                Download PDF
               </>
             )}
           </button>
@@ -268,15 +293,15 @@ export function ReviewStep({
         <InfoBox type={missing.length > 0 ? 'warning' : 'info'}>
           {missing.length > 0
             ? `Before you can finalize, add ${missing.join(' and ')}.`
-            : "Finalizing saves a read-only copy to your account. You can't change it afterward, but you can copy it into a new draft."}
+            : "Finalizing saves a read-only copy of your forms to your account, without your documents. You can't change it afterward, but you can copy it into a new draft."}
         </InfoBox>
 
         <p className="text-sm text-gray-500 text-center">
           {totals.compTimeRequested > 0
-            ? 'Both forms will be downloaded to your device.'
-            : "Only the DD 1351-2 will be downloaded. There is no comp time to request, so you don't need the comp time form."}
+            ? 'Your PDF has both forms, then your documents.'
+            : "Your PDF has the DD 1351-2, then your documents. There is no comp time to request, so you don't need the comp time form."}
           <br />
-          Submit to MSC Travel (N842) with required receipts.
+          Submit it to MSC Travel (N842) with all required receipts.
         </p>
       </div>
     </div>

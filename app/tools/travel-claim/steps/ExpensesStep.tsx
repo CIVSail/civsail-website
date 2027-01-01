@@ -217,20 +217,18 @@ export function ExpensesStep({
           </p>
         ) : (
           <div className="space-y-4">
-            {formData.additionalExpenses.map((expense, index) => (
+            {formData.additionalExpenses.map((expense) => (
               <div key={expense.id} className="p-4 bg-gray-50 rounded-lg">
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
                       Date
                     </label>
-                    <input
+                    <Input
+                      id={`exp-date-${expense.id}`}
                       type="date"
                       value={expense.date}
-                      onChange={(e) =>
-                        updateExpense(expense.id, { date: e.target.value })
-                      }
-                      className="w-full px-4 py-2.5 rounded-lg border border-gray-200 bg-white focus:ring-2 focus:ring-violet-500 focus:border-violet-500"
+                      onChange={(v) => updateExpense(expense.id, { date: v })}
                     />
                   </div>
                   <div className="md:col-span-2">
@@ -405,7 +403,7 @@ export function ExpensesStep({
                     )}
                     {receipt.confidence < 0.75 && (
                       <p className="mt-2 text-xs text-amber-700">
-                        AI wasn't sure — please confirm.
+                        AI wasn&apos;t sure — please confirm.
                       </p>
                     )}
                     {renderReceiptActions(receipt)}

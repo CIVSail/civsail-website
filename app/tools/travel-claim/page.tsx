@@ -11,7 +11,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Plane, FileText, ChevronRight } from 'lucide-react';
 import { TravelClaimForm, WizardStep } from './types';
-import { StepIndicator, SectionCard, InfoBox, WIZARD_STEPS } from './wizard-ui';
+import { FieldNotices, StepIndicator, SectionCard, InfoBox, WIZARD_STEPS } from './wizard-ui';
 import { IntakeStep } from './steps/IntakeStep';
 import { OverviewStep } from './steps/OverviewStep';
 import { ItineraryStep } from './steps/ItineraryStep';
@@ -21,7 +21,9 @@ import { ReviewStep } from './steps/ReviewStep';
 import { createDraft, saveFinalClaim } from './claim-draft';
 import { useClaimDraft } from './use-claim-draft';
 import { useClaimUploads } from './use-claim-uploads';
-import { FormFillError, generateAndDownloadPDFs } from './pdf-generator';
+import { listClaimDocuments } from './claim-documents';
+import { getFieldNotices } from './field-notices';
+import { FormFillError, downloadClaim } from './pdf-generator';
 import { createPayClient } from '@/lib/supabase/pay-client';
 import { createClient } from '@/lib/supabase/client';
 
@@ -92,6 +94,7 @@ export default function TravelClaimGenerator() {
   });
 
   const uploads = useClaimUploads({ formData, setFormData, setProfileNotice });
+  const documents = listClaimDocuments(formData, uploads.files);
 
   const draft = useClaimDraft({ currentStep, completedSteps, intakeMode, formData }, (saved) => {
     setFormData(saved.formData);
@@ -102,7 +105,6 @@ export default function TravelClaimGenerator() {
 
   // Positions from Supabase
   const [positions, setPositions] = useState<string[]>([]);
-  const [positionsLoading, setPositionsLoading] = useState(true);
 
 // Fetch positions on mount
   useEffect(() => {
@@ -125,8 +127,6 @@ export default function TravelClaimGenerator() {
         'Able Seaman', 'Boatswain', 'Chief Engineer', 'Chief Mate',
         'Chief Steward', 'Electrician', 'Master', 'Oiler', 'Other'
       ]);
-    } finally {
-      setPositionsLoading(false);
     }
   }
   
@@ -239,11 +239,12 @@ export default function TravelClaimGenerator() {
     setError(null);
 
     try {
-      await generateAndDownloadPDFs(formData);
+      await downloadClaim(formData, documents.flatMap(({ file }) => file ?? []));
     } catch (e) {
-      console.error('Error generating PDFs:', e);
+      // The message can include a file name, which can be personal, so log only the cause
+      console.error('Error generating the PDF:', e instanceof FormFillError ? e.cause : e);
       setError(
-        e instanceof FormFillError ? e.message : 'Failed to generate PDFs. Please try again.'
+        e instanceof FormFillError ? e.message : 'Failed to make your PDF. Please try again.'
       );
     } finally {
       setIsGenerating(false);
@@ -311,6 +312,8 @@ export default function TravelClaimGenerator() {
         return (
           <ReviewStep
             formData={formData}
+            documents={documents}
+            uploads={uploads}
             onEditLeg={editLegFromSummary}
             onDownload={handleDownload}
             isGenerating={isGenerating}
@@ -384,8 +387,12 @@ export default function TravelClaimGenerator() {
               </div>
             )}
             <p className="text-gray-600">
-              A read-only copy is saved to your account, under Documents on your dashboard. To fix a
-              mistake, copy it into a new draft there.
+              A read-only copy of your forms is saved to your account, under Documents on your
+              dashboard. To fix a mistake, copy it into a new draft there.
+            </p>
+            <p className="mt-2 text-gray-600">
+              Your orders, itinerary and receipts aren&apos;t in that copy. Download the PDF before
+              you leave this page to keep them together.
             </p>
             <p className="mt-2 text-gray-600">
               CIVSail doesn&apos;t send it to MSC. Submit it to MSC Travel (N842) with your receipts.
@@ -396,7 +403,7 @@ export default function TravelClaimGenerator() {
                 disabled={isGenerating}
                 className="px-6 py-2 bg-violet-600 text-white rounded-lg hover:bg-violet-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {isGenerating ? 'Generating PDFs...' : 'Download Forms'}
+                {isGenerating ? 'Making your PDF...' : 'Download PDF'}
               </button>
               <Link
                 href="/dashboard"
@@ -483,7 +490,7 @@ export default function TravelClaimGenerator() {
           )}
 
           <div onChange={draft.markEdited} onDrop={draft.markEdited}>
-            {renderStepContent()}
+            <FieldNotices value={getFieldNotices(formData)}>{renderStepContent()}</FieldNotices>
           </div>
 
         {/* Navigation Buttons */}

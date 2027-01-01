@@ -75,10 +75,10 @@ function toMoment(date: string, time: string, zone: string): number {
   return wanted + guess - readClock(guess, zone);
 }
 
-const getDeparture = (leg: ItineraryLeg) =>
+export const getDeparture = (leg: ItineraryLeg) =>
   toMoment(leg.departureDate, leg.departureTime, leg.departureTimezone);
 
-const getArrival = (leg: ItineraryLeg) =>
+export const getArrival = (leg: ItineraryLeg) =>
   toMoment(leg.arrivalDate, leg.arrivalTime, leg.arrivalTimezone);
 
 /**
