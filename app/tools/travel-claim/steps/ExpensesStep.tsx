@@ -217,7 +217,7 @@ export function ExpensesStep({
           </p>
         ) : (
           <div className="space-y-4">
-            {formData.additionalExpenses.map((expense, index) => (
+            {formData.additionalExpenses.map((expense) => (
               <div key={expense.id} className="p-4 bg-gray-50 rounded-lg">
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                   <div>
@@ -405,7 +405,7 @@ export function ExpensesStep({
                     )}
                     {receipt.confidence < 0.75 && (
                       <p className="mt-2 text-xs text-amber-700">
-                        AI wasn't sure — please confirm.
+                        AI wasn&apos;t sure — please confirm.
                       </p>
                     )}
                     {renderReceiptActions(receipt)}
