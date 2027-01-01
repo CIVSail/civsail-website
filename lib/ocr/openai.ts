@@ -5,9 +5,8 @@
 
 import { z } from 'zod';
 
-// shortcut: the only model our OpenAI project allows today, at 1 to 3 cents per document.
-// Switch to a smaller one if the monthly limit runs out.
-const MODEL = 'gpt-5.5';
+// The cheapest model our OpenAI project allows. It read our made-up test documents as well as gpt-5.5.
+const MODEL = 'gpt-6-luna';
 
 type ResponseBody = {
   status?: string;
