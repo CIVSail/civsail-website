@@ -126,7 +126,7 @@ export function ReviewStep({
           </div>
           <div>
             <p className="text-gray-500">Email</p>
-            <p className="font-medium">{formData.traveler.email}</p>
+            <p className="font-medium break-words">{formData.traveler.email}</p>
           </div>
           <div>
             <p className="text-gray-500">Phone</p>
@@ -180,10 +180,10 @@ export function ReviewStep({
             {formData.itinerary.map((leg, index) => (
               <div
                 key={leg.id}
-                className="flex items-center justify-between p-4 bg-gray-50 rounded-lg"
+                className="flex flex-wrap sm:flex-nowrap items-center gap-2 p-4 bg-gray-50 rounded-lg"
               >
                 <div className="flex items-center gap-3">
-                  <span className="w-8 h-8 rounded-full bg-violet-100 text-violet-600 flex items-center justify-center font-semibold text-sm">
+                  <span className="w-8 h-8 shrink-0 rounded-full bg-violet-100 text-violet-600 flex items-center justify-center font-semibold text-sm">
                     {index + 1}
                   </span>
                   <div>
@@ -229,7 +229,7 @@ export function ReviewStep({
                 </div>
                 <button
                   onClick={() => onEditLeg(leg.id)}
-                  className="flex items-center gap-1 px-3 py-1.5 text-violet-600 hover:bg-violet-100 rounded-lg transition-colors text-sm"
+                  className="ml-auto flex items-center gap-1 px-3 py-1.5 text-violet-600 hover:bg-violet-100 rounded-lg transition-colors text-sm"
                 >
                   <Edit3 className="w-4 h-4" />
                   Edit

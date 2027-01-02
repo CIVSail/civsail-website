@@ -428,3 +428,27 @@ test('a final claim saves the whole PDF, and removes the draft', async ({ page, 
   // It can still be downloaded from this page too
   expect((await openPdf(await download(page))).widths).toEqual([...FORM_PAGES, 301]);
 });
+
+test('every step fits a narrow phone, and the menu opens while search is open', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const fits = async () =>
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.getByRole('button', { name: /Enter manually/ }).click();
+  await fillTraveler(page);
+  await fits();
+  await addLeg(page);
+  await page.getByLabel('To (Details)').fill('Jacksonville, FL');
+  await fits();
+  await page.getByRole('button', { name: 'Done Editing' }).click();
+  await fits();
+  for (const step of ['Expenses', 'Comp Time', 'Review']) {
+    await goTo(page, step);
+    await fits();
+  }
+
+  const header = page.getByRole('banner');
+  await header.getByRole('button', { name: 'Search' }).click();
+  await header.getByRole('textbox').fill('travel');
+  await header.getByRole('button', { name: 'Open menu' }).click();
+  await expect(page.getByRole('button', { name: 'Close menu' })).toBeInViewport();
+});

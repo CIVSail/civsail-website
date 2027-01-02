@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import { PDFDocument } from 'pdf-lib';
 import { z } from 'zod';
+import { DAILY_LIMIT, isOverDailyLimit } from '@/lib/ocr/daily-limit';
 import { readDocument } from '@/lib/ocr/openai';
 import { createClient } from '@/lib/supabase/server';
 import {
@@ -75,6 +76,14 @@ export async function POST(request: Request) {
           400
         );
       }
+    }
+
+    // Last, so files we refuse don't count
+    if (await isOverDailyLimit(supabase, user.id)) {
+      return refuse(
+        `You can upload up to ${DAILY_LIMIT} documents a day. Try again in 24 hours, or enter the details manually.`,
+        429
+      );
     }
 
     const fields = await readDocument({

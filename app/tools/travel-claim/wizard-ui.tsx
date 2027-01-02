@@ -125,7 +125,7 @@ export function StepIndicator({
 
             {index < WIZARD_STEPS.length - 1 && (
               <div
-                className={`flex-1 h-0.5 mx-2 mt-5 ${
+                className={`flex-1 h-0.5 mx-0.5 sm:mx-2 mt-5 ${
                   index < currentIndex ? 'bg-violet-300' : 'bg-gray-200'
                 }`}
               />
