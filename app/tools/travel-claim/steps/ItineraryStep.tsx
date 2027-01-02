@@ -95,7 +95,7 @@ export function ItineraryStep({
     const firstLeg = formData.itinerary[0];
     const newLeg: ItineraryLeg = {
       id: `leg-${Date.now()}`,
-      from: { type: 'HOR', details: '' },
+      from: { ...formData.tripStart },
       to: firstLeg ? { ...firstLeg.from } : { type: 'Airport', details: '' },
       departureDate: '',
       departureTime: '',
@@ -198,7 +198,7 @@ export function ItineraryStep({
       <SectionCard title="Trip Endpoints" icon={<MapPin className="w-5 h-5 text-violet-600" />}>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="trip-start" className="block text-sm font-medium text-gray-700 mb-1">
               Trip start
             </label>
             <Input
@@ -214,7 +214,7 @@ export function ItineraryStep({
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="trip-end" className="block text-sm font-medium text-gray-700 mb-1">
               Trip end
             </label>
             <Input
@@ -277,8 +277,10 @@ export function ItineraryStep({
             className={editingLegId === leg.id ? 'ring-2 ring-violet-500' : ''}
           >
           {/* Leg Header */}
-          <div
-            className="flex items-center justify-between cursor-pointer"
+          <button
+            type="button"
+            aria-expanded={editingLegId === leg.id}
+            className="w-full flex items-center justify-between text-left"
             onClick={() =>
               setEditingLegId(editingLegId === leg.id ? null : leg.id)
             }
@@ -312,7 +314,7 @@ export function ItineraryStep({
                 }`}
               />
             </div>
-          </div>
+          </button>
 
           {/* Leg Edit Form */}
           {editingLegId === leg.id && (
@@ -320,7 +322,7 @@ export function ItineraryStep({
               {/* From Location */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label htmlFor={`from-type-${leg.id}`} className="block text-sm font-medium text-gray-700 mb-1">
                     From (Location Type)
                   </label>
                   <Select
@@ -338,7 +340,7 @@ export function ItineraryStep({
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label htmlFor={`from-details-${leg.id}`} className="block text-sm font-medium text-gray-700 mb-1">
                     From (Details)
                   </label>
                   <Input
@@ -357,7 +359,7 @@ export function ItineraryStep({
               {/* To Location */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label htmlFor={`to-type-${leg.id}`} className="block text-sm font-medium text-gray-700 mb-1">
                     To (Location Type)
                   </label>
                   <Select
@@ -375,7 +377,7 @@ export function ItineraryStep({
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label htmlFor={`to-details-${leg.id}`} className="block text-sm font-medium text-gray-700 mb-1">
                     To (Details)
                   </label>
                   <Input
@@ -393,7 +395,7 @@ export function ItineraryStep({
 
               {/* Departure Date/Time */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="p-4 bg-gray-50 rounded-lg">
+                <div role="group" aria-label="Departure" className="p-4 bg-gray-50 rounded-lg">
                   <h4 className="font-medium text-gray-900 mb-3 flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-violet-600" />
                     Departure
@@ -417,7 +419,7 @@ export function ItineraryStep({
                   />
                 </div>
 
-                <div className="p-4 bg-gray-50 rounded-lg">
+                <div role="group" aria-label="Arrival" className="p-4 bg-gray-50 rounded-lg">
                   <h4 className="font-medium text-gray-900 mb-3 flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-violet-600" />
                     Arrival
@@ -440,7 +442,7 @@ export function ItineraryStep({
 
               {/* Transport */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label htmlFor={`transport-${leg.id}`} className="block text-sm font-medium text-gray-700 mb-1">
                   Mode of Transportation
                 </label>
                 <Select
@@ -468,7 +470,7 @@ export function ItineraryStep({
                   {TRANSPORT_OPTIONS.find((o) => o.value === leg.transport.type)
                     ?.hasCost && (
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                      <label htmlFor={`transport-cost-${leg.id}`} className="block text-sm font-medium text-gray-700 mb-1">
                         Cost ($)
                       </label>
                       <Input
@@ -511,7 +513,7 @@ export function ItineraryStep({
                   {TRANSPORT_OPTIONS.find((o) => o.value === leg.transport.type)
                     ?.hasMiles && (
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                      <label htmlFor={`transport-miles-${leg.id}`} className="block text-sm font-medium text-gray-700 mb-1">
                         Miles Driven
                       </label>
                       <Input
@@ -556,7 +558,7 @@ export function ItineraryStep({
 
                       {leg.transport.hasCheckedBags && (
                         <div className="mt-2">
-                          <label className="block text-sm font-medium text-gray-700 mb-1">
+                          <label htmlFor={`baggage-cost-${leg.id}`} className="block text-sm font-medium text-gray-700 mb-1">
                             Baggage Fee ($)
                           </label>
                           <Input
@@ -620,7 +622,7 @@ export function ItineraryStep({
 
              {/* Reason for Stop */}
 <div>
-  <label className="block text-sm font-medium text-gray-700 mb-1">
+  <label htmlFor={`reason-${leg.id}`} className="block text-sm font-medium text-gray-700 mb-1">
     Reason for Stop
   </label>
   <Select
@@ -653,7 +655,7 @@ export function ItineraryStep({
                 {leg.hadExtendedDelay && (
                   <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                      <label htmlFor={`delay-hotel-${leg.id}`} className="block text-sm font-medium text-gray-700 mb-1">
                         Hotel Cost ($)
                       </label>
                       <Input

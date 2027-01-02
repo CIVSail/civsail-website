@@ -295,13 +295,18 @@ export function OverviewStep({
               placeholder="Select purpose..."
             />
             {formData.purpose === 'Other' && (
-              <Input
-                id="customPurpose"
-                value={formData.customPurpose || ''}
-                onChange={(v) => setFormData({ ...formData, customPurpose: v })}
-                placeholder="Describe purpose..."
-                className="mt-2"
-              />
+              <>
+                <label htmlFor="customPurpose" className="sr-only">
+                  Describe the purpose
+                </label>
+                <Input
+                  id="customPurpose"
+                  value={formData.customPurpose || ''}
+                  onChange={(v) => setFormData({ ...formData, customPurpose: v })}
+                  placeholder="Describe purpose..."
+                  className="mt-2"
+                />
+              </>
             )}
           </div>
           <div>
@@ -324,10 +329,10 @@ export function OverviewStep({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <p id="travelType-label" className="text-sm font-medium text-gray-700 mb-2">
               Travel Type
-            </label>
-            <div className="flex gap-4">
+            </p>
+            <div role="radiogroup" aria-labelledby="travelType-label" className="flex gap-4">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="radio"
@@ -357,10 +362,10 @@ export function OverviewStep({
             </div>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <p id="travelOrders-label" className="text-sm font-medium text-gray-700 mb-2">
               Travel Orders Issued?
-            </label>
-            <div className="flex gap-4">
+            </p>
+            <div role="radiogroup" aria-labelledby="travelOrders-label" className="flex gap-4">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="radio"

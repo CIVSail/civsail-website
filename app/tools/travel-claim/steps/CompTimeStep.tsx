@@ -57,7 +57,7 @@ export function CompTimeStep({ formData }: { formData: TravelClaimForm }) {
           <p className="text-2xl font-bold text-gray-500">
             {formatHoursDisplay(totals.dutyHours)}
           </p>
-          <p className="text-xs text-gray-400">Not creditable</p>
+          <p className="text-xs text-gray-500">Not creditable</p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-gray-100 shadow-sm">
           <p className="text-sm text-gray-500">Non-Duty Hours</p>
@@ -96,7 +96,7 @@ export function CompTimeStep({ formData }: { formData: TravelClaimForm }) {
                   </div>
                   <div>
                     <p className="text-gray-500">Duty Hours</p>
-                    <p className="font-semibold text-gray-400">
+                    <p className="font-semibold text-gray-500">
                       {formatHoursDisplay(calc.dutyHours)}
                     </p>
                   </div>
@@ -108,7 +108,7 @@ export function CompTimeStep({ formData }: { formData: TravelClaimForm }) {
                   </div>
                   <div>
                     <p className="text-gray-500">Deductions</p>
-                    <p className="font-semibold text-red-500">
+                    <p className="font-semibold text-red-600">
                       -{formatHoursDisplay(calc.nonCreditableTime)}
                     </p>
                   </div>

@@ -202,6 +202,7 @@ export default function TravelClaimGenerator() {
     }
     setCurrentStep(step);
     setEditingLegFromSummary(null);
+    window.scrollTo(0, 0);
   };
 
   const goNext = () => {
@@ -215,6 +216,7 @@ export default function TravelClaimGenerator() {
     const currentIndex = WIZARD_STEPS.findIndex((s) => s.key === currentStep);
     if (currentIndex > 0) {
       setCurrentStep(WIZARD_STEPS[currentIndex - 1].key);
+      window.scrollTo(0, 0);
     }
   };
 
