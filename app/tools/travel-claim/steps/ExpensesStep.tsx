@@ -217,11 +217,16 @@ export function ExpensesStep({
           </p>
         ) : (
           <div className="space-y-4">
-            {formData.additionalExpenses.map((expense) => (
-              <div key={expense.id} className="p-4 bg-gray-50 rounded-lg">
+            {formData.additionalExpenses.map((expense, index) => (
+              <div
+                key={expense.id}
+                role="group"
+                aria-label={`Expense ${index + 1}`}
+                className="p-4 bg-gray-50 rounded-lg"
+              >
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label htmlFor={`exp-date-${expense.id}`} className="block text-sm font-medium text-gray-700 mb-1">
                       Date
                     </label>
                     <Input
@@ -232,7 +237,7 @@ export function ExpensesStep({
                     />
                   </div>
                   <div className="md:col-span-2">
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label htmlFor={`exp-desc-${expense.id}`} className="block text-sm font-medium text-gray-700 mb-1">
                       Description
                     </label>
                     <Input
@@ -245,7 +250,7 @@ export function ExpensesStep({
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label htmlFor={`exp-amt-${expense.id}`} className="block text-sm font-medium text-gray-700 mb-1">
                       Amount ($)
                     </label>
                     <Input
@@ -280,6 +285,7 @@ export function ExpensesStep({
                   </label>
                   <button
                     onClick={() => deleteExpense(expense.id)}
+                    aria-label={`Delete expense ${index + 1}`}
                     className="text-red-600 hover:bg-red-50 p-2 rounded-lg transition-colors"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -378,6 +384,9 @@ export function ExpensesStep({
                             : ''}
                         </p>
                       </div>
+                      <label htmlFor={`assign-${receipt.id}`} className="sr-only">
+                        Assign {receipt.vendor || receipt.fileName} to a leg
+                      </label>
                       <Select
                         id={`assign-${receipt.id}`}
                         value=""
@@ -445,7 +454,7 @@ export function ExpensesStep({
                                   ? ` • ${receipt.currency ? `${receipt.currency} ` : '$'}${receipt.amount.toFixed(2)}`
                                   : ''}
                               </span>
-                              <span className="text-xs text-gray-400">
+                              <span className="text-xs text-gray-500">
                                 {formatReceiptCategory(receipt.category)}
                                 {receipt.dateRange
                                   ? ` • ${formatReceiptDateRange(receipt.dateRange)}`

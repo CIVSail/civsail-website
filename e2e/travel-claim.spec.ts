@@ -152,8 +152,9 @@ async function fillTraveler(page: Page) {
 /** Norfolk to San Diego after work, so there is comp time to request */
 async function addLeg(page: Page) {
   await goTo(page, 'Itinerary');
-  await page.getByRole('button', { name: /Add leg before/ }).first().click();
-  await page.locator('[id^="from-details-"]').fill('Norfolk, VA');
+  await page.getByLabel('Trip start').fill('Norfolk, VA');
+  await page.getByRole('button', { name: 'Add leg before (from Norfolk, VA)' }).click();
+  await expect(page.getByLabel('From (Details)')).toHaveValue('Norfolk, VA');
   await page.locator('[id^="to-details-"]').fill('San Diego, CA');
   const departure = page.locator('[id^="dep-"]');
   const arrival = page.locator('[id^="arr-"]');
@@ -187,6 +188,12 @@ test.beforeEach(async ({ page }) => {
 test('a guest fills in a whole claim by hand and downloads one PDF', async ({ page }) => {
   await page.getByRole('button', { name: /Enter manually/ }).click();
   await fillTraveler(page);
+  // Each step opens at its top, even after scrolling down to the button
+  const title = page.getByRole('heading', { name: 'Travel Claim Generator' });
+  await page.getByRole('button', { name: 'Next Step' }).click();
+  await expect(title).toBeInViewport();
+  await page.getByRole('button', { name: '← Back' }).click();
+  await expect(title).toBeInViewport();
   await addLeg(page);
 
   await goTo(page, 'Expenses');
@@ -267,6 +274,43 @@ test('a receipt paid with the government travel card is not claimed as out of po
   await expect(page.getByText('GTCC Split Disbursement')).toHaveCount(0);
 });
 
+test('every box has a name for screen readers, and a leg opens with the keyboard', async ({ page }) => {
+  const expectNames = async () => {
+    const withoutName = await page
+      .locator('main')
+      .locator('input:visible, select:visible, button:visible')
+      .evaluateAll((boxes) =>
+        (boxes as HTMLInputElement[])
+          .filter((box) => !box.labels?.length && !box.ariaLabel)
+          .filter((box) => box.tagName !== 'BUTTON' || !box.textContent?.trim())
+          .map((box) => box.id || box.outerHTML)
+      );
+    expect(withoutName).toEqual([]);
+  };
+
+  await answerUploads(page, 200, { success: true, fields: RECEIPT });
+  await signInToUpload(page);
+  await expectNames();
+  await goTo(page, 'Trip Info');
+  await page.getByLabel('Purpose of Travel').selectOption('Other');
+  await expectNames();
+
+  await addLeg(page);
+  await page.getByLabel('Mode of Transportation').selectOption('commercial-flight-reimburse');
+  await page.getByLabel(/checked bag/i).check();
+  await page.getByLabel(/extended delay/).check();
+  await expectNames();
+  await page.getByRole('button', { name: 'Done Editing' }).click();
+  await page.getByRole('button', { name: /Norfolk, VA.*San Diego, CA/ }).press('Enter');
+  await expect(page.getByLabel('From (Details)')).toHaveValue('Norfolk, VA');
+
+  await goTo(page, 'Expenses');
+  await page.getByRole('button', { name: 'Add Expense' }).click();
+  await page.getByLabel('Add receipts').setInputFiles(await makeDocument('bag.pdf', 301));
+  await expect(page.getByLabel(/^Assign .+ to a leg$/)).toBeVisible();
+  await expectNames();
+});
+
 test('an exact copy of a receipt is refused, and is never read twice', async ({ page }) => {
   let timesRead = 0;
   await page.route('**/api/ocr/process-travel-receipt', async (route) => {
@@ -295,7 +339,7 @@ test('an exact copy of a receipt is refused, and is never read twice', async ({ 
   await expect(
     page.getByText('photo-copy.png: This file is already added as photo.png.')
   ).toBeVisible();
-  await expect(page.getByText('Shop 2')).toBeVisible();
+  await expect(page.getByText('Shop 2', { exact: true })).toBeVisible();
   // Then again afterward
   await addReceipts.setInputFiles({ ...taxi, name: 'taxi-copy.pdf' });
   await expect(page.getByText('taxi-copy.pdf: This file is already added as taxi.pdf.')).toBeVisible();
@@ -304,7 +348,7 @@ test('an exact copy of a receipt is refused, and is never read twice', async ({ 
   // A removed receipt can be added again
   await page.getByRole('button', { name: 'Remove taxi.pdf' }).click();
   await addReceipts.setInputFiles(taxi);
-  await expect(page.getByText('Shop 3')).toBeVisible();
+  await expect(page.getByText('Shop 3', { exact: true })).toBeVisible();
 
   // The Review step refuses copies too
   await goTo(page, 'Review');
