@@ -280,28 +280,32 @@ export function ItineraryStep({
           <button
             type="button"
             aria-expanded={editingLegId === leg.id}
-            className="w-full flex items-center justify-between text-left"
+            className="w-full flex flex-wrap sm:flex-nowrap items-center gap-2 text-left"
             onClick={() =>
               setEditingLegId(editingLegId === leg.id ? null : leg.id)
             }
           >
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-violet-100 flex items-center justify-center text-violet-600 font-semibold text-sm">
+              <div className="w-8 h-8 shrink-0 rounded-full bg-violet-100 flex items-center justify-center text-violet-600 font-semibold text-sm">
                 {index + 1}
               </div>
-              <div className="flex items-center gap-2 text-gray-900">
-                {getLocationIcon(leg.from.type)}
-                <span className="font-medium">
-                  {leg.from.details || getLocationLabel(leg.from.type)}
-                </span>
-                <ArrowRight className="w-4 h-4 text-gray-400" />
-                {getLocationIcon(leg.to.type)}
-                <span className="font-medium">
-                  {leg.to.details || getLocationLabel(leg.to.type)}
-                </span>
+              <div className="flex flex-wrap items-center gap-x-2 text-gray-900">
+                <div className="flex items-center gap-2">
+                  {getLocationIcon(leg.from.type)}
+                  <span className="font-medium">
+                    {leg.from.details || getLocationLabel(leg.from.type)}
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-gray-400" />
+                </div>
+                <div className="flex items-center gap-2">
+                  {getLocationIcon(leg.to.type)}
+                  <span className="font-medium">
+                    {leg.to.details || getLocationLabel(leg.to.type)}
+                  </span>
+                </div>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="ml-auto flex items-center gap-2">
               {leg.departureDate && leg.departureTime && (
                 <span className="text-sm text-gray-500">
                   {parseISO(leg.departureDate).toLocaleDateString()}{' '}

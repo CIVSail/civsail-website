@@ -113,16 +113,19 @@ export default function Navigation() {
   // Close search dropdown when clicking outside
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      const target = e.target as Node;
+      const target = e.target as Element;
       const inDesktop = searchRef.current?.contains(target);
       const inMobile = mobileSearchRef.current?.contains(target);
-      if (!inDesktop && !inMobile) {
+      // The phone search button closes it by itself
+      const isSearchButton = target.closest('[aria-label="Search"]');
+      if (!inDesktop && !inMobile && !isSearchButton) {
         setIsSearchOpen(false);
         setMobileSearchOpen(false);
       }
     }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    // Not mousedown: closing the phone search then would move the button being tapped
+    document.addEventListener('click', handleClickOutside, true);
+    return () => document.removeEventListener('click', handleClickOutside, true);
   }, []);
 
   useEffect(() => {
@@ -160,21 +163,21 @@ export default function Navigation() {
       {/* Top Row - Logo, Search, Auth */}
       <div className="border-b border-gray-100">
         <div className="container mx-auto px-4">
-          <div className="flex items-center justify-between h-16">
+          <div className="flex items-center justify-between gap-3 h-16">
             {/* Logo */}
-            <Link href="/" className="flex items-center">
+            <Link href="/" className="flex items-center shrink-0">
               <Image
                 src="/CIVSail-Logo-Crop.png"
                 alt="CIVSail"
                 width={180}
                 height={40}
-                className="h-8 w-auto"
+                className="h-7 sm:h-8 w-auto"
                 priority
               />
             </Link>
 
             {/* Search and Auth */}
-            <div className="flex items-center space-x-6">
+            <div className="flex items-center space-x-3 sm:space-x-6">
               {/* Desktop Search Bar */}
               <div className="hidden md:flex items-center" ref={searchRef}>
                 <div className="relative">
@@ -275,9 +278,9 @@ export default function Navigation() {
               </button>
 
               {/* Social Media and Auth */}
-              <div className="flex items-center space-x-4">
-                {/* Social Media Icons */}
-                <div className="flex items-center space-x-3">
+              <div className="flex items-center space-x-3 sm:space-x-4">
+                {/* Social Media Icons. They don't fit on the narrowest phones, and are on the About page too */}
+                <div className="hidden min-[360px]:flex items-center space-x-3">
                   <a
                     href="https://instagram.com/civsail"
                     target="_blank"
@@ -314,7 +317,7 @@ export default function Navigation() {
                 {/* Auth Button - Portal coming soon */}
                 <Link
                   href="/portal"
-                  className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg transition-colors font-medium"
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-4 sm:px-6 py-2 rounded-lg transition-colors font-medium"
                 >
                   Portal
                 </Link>
